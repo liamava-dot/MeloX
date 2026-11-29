@@ -2168,3 +2168,12 @@
 "ui.library.search.loading" = "正在搜索全部收藏…";
 "ui.library.search.empty.title" = "没有找到收藏歌曲";
 "ui.library.search.empty.description" = "试试其他歌名、歌手或专辑名。";
+
+"ui.artist.top_songs" = "歌曲排行";
+"ui.artist.info.title" = "艺人简介";
+"ui.artist.info.loading" = "正在载入艺人简介";
+"ui.artist.info.empty" = "暂无艺人简介";
+"ui.artist.share" = "分享歌手";
+"ui.artist.singles_and_eps" = "单曲与 EP";
+"ui.artist.albums_count" = "%ld 张专辑";
+"ui.artist.songs_count" = "%ld 首歌曲";

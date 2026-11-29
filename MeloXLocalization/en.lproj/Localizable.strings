@@ -2168,3 +2168,12 @@
 "ui.library.search.loading" = "Searching all favorites…";
 "ui.library.search.empty.title" = "No favorite songs found";
 "ui.library.search.empty.description" = "Try another song, artist, or album name.";
+
+"ui.artist.top_songs" = "Top Songs";
+"ui.artist.info.title" = "About Artist";
+"ui.artist.info.loading" = "Loading Artist Biography";
+"ui.artist.info.empty" = "No artist biography available.";
+"ui.artist.share" = "Share Artist";
+"ui.artist.singles_and_eps" = "Singles & EPs";
+"ui.artist.albums_count" = "%ld Albums";
+"ui.artist.songs_count" = "%ld Songs";

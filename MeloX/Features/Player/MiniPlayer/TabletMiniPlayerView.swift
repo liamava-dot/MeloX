@@ -10,6 +10,7 @@ struct TabletMiniPlayerView: View {
     let onExpand: (NowPlayingPage?) -> Void
 
     @State private var availableWidth: CGFloat = 0
+    @State private var scrub = PlaybackScrub()
 
     var body: some View {
         if let song = player.currentSong {
@@ -145,22 +146,23 @@ struct TabletMiniPlayerView: View {
     }
 
     private func seekControl(song: Song) -> some View {
-        VStack(spacing: 0) {
+        let maximum = duration(for: song)
+        let position = scrub.position(for: player)
+
+        return VStack(spacing: 0) {
             Slider(
-                value: Binding(
-                    get: { max(0, min(player.progress, duration(for: song))) },
-                    set: { player.seek(to: $0) }
-                ),
-                in: 0...duration(for: song)
+                value: scrub.binding(for: player, maximum: maximum),
+                in: 0...maximum,
+                onEditingChanged: { scrub.editing($0, player: player) }
             )
             .sliderThumbVisibility(.hidden)
             .tint(.primary)
             .accessibilityLabel("ui.player.progress")
 
             HStack {
-                Text(timeString(player.progress))
+                Text(timeString(position))
                 Spacer()
-                Text("−\(timeString(max(duration(for: song) - player.progress, 0)))")
+                Text("−\(timeString(max(maximum - position, 0)))")
             }
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)

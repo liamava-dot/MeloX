@@ -2,18 +2,19 @@ import MediaPlayer
 import SwiftUI
 
 struct NowPlayingProgressControl: View {
+    @State private var scrub = PlaybackScrub()
     @Environment(PlayerStore.self) private var player
 
     let song: Song
 
     var body: some View {
+        let position = scrub.position(for: player)
+
         VStack(spacing: 2) {
             Slider(
-                value: Binding(
-                    get: { min(player.progress, progressMaximum) },
-                    set: { player.seek(to: $0) }
-                ),
-                in: 0...progressMaximum
+                value: scrub.binding(for: player, maximum: progressMaximum),
+                in: 0...progressMaximum,
+                onEditingChanged: { scrub.editing($0, player: player) }
             )
             .sliderThumbVisibility(.hidden)
             .tint(.white)
@@ -21,17 +22,17 @@ struct NowPlayingProgressControl: View {
             .accessibilityValue(
                 L10n.format(
                     "ui.player.progress_accessibility",
-                    formatTime(player.progress),
+                    formatTime(position),
                     formatTime(progressMaximum)
                 )
             )
 
             HStack {
-                Text(formatTime(player.progress))
+                Text(formatTime(position))
 
                 Spacer()
 
-                Text("−\(formatTime(max(player.duration - player.progress, 0)))")
+                Text("−\(formatTime(max(player.duration - position, 0)))")
             }
             .overlay {
                 Group {
