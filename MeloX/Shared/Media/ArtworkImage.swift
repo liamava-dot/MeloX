@@ -13,8 +13,9 @@ struct ArtworkImage: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let request = imageRequest(for: proxy.size)
             LazyImage(
-                request: imageRequest(for: proxy.size),
+                request: request,
                 transaction: Transaction(animation: imageLoadAnimation)
             ) { state in
                 content(
@@ -33,6 +34,8 @@ struct ArtworkImage: View {
                 previousImage = Image(uiImage: response.image)
             }
             .onDisappear(.lowerPriority)
+            // LazyImage does not observe changes to a request's thumbnail options.
+            .id(request?.thumbnail)
         }
         .aspectRatio(aspectRatio, contentMode: .fit)
         .clipShape(.rect(cornerRadius: cornerRadius))
@@ -40,13 +43,19 @@ struct ArtworkImage: View {
     }
 
     private func imageRequest(for size: CGSize) -> ImageRequest? {
-        guard let url else { return nil }
+        guard let url,
+              size.width.isFinite, size.width > 0,
+              size.height.isFinite, size.height > 0 else {
+            return nil
+        }
 
+        // Reuse requests across small size changes during layout animations.
+        let sizeStep: CGFloat = 16
         var request = ImageRequest(url: url)
         request.thumbnail = ImageRequest.ThumbnailOptions(
             size: CGSize(
-                width: max(size.width, 1),
-                height: max(size.height, 1)
+                width: ceil(size.width / sizeStep) * sizeStep,
+                height: ceil(size.height / sizeStep) * sizeStep
             ),
             contentMode: .aspectFill
         )
