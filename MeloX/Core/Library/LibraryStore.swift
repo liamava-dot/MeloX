@@ -44,7 +44,14 @@ final class LibraryStore {
     @ObservationIgnored
     private var favoriteSongIDs: [Int] = []
 
+    private enum FavoriteKey: Hashable {
+        case song(Int)
+        case playlist(Int)
+    }
+
     @ObservationIgnored
+    private var pendingFavorites: [FavoriteKey: (desired: Bool, task: Task<Void, Error>)] = [:]
+
     private var favoriteSongIDSet: Set<Int> = []
 
     @ObservationIgnored
@@ -541,21 +548,17 @@ final class LibraryStore {
             return
         }
 
-        let wasLiked = contains(song: song)
-        setLocalSong(song, isLiked: !wasLiked)
+        reportFavoriteError(from: setSongFavorite(song, desired: !contains(song: song)))
+    }
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await self.api.setSongLiked(id: song.id, isLiked: !wasLiked)
-                if !wasLiked {
-                    self.playFavoriteFeedback()
-                }
-            } catch {
-                self.setLocalSong(song, isLiked: wasLiked)
-                self.errorMessage = error.localizedDescription
-            }
-        }
+    private func setSongFavorite(_ song: Song, desired: Bool) -> Task<Void, Error> {
+        updateFavorite(
+            key: .song(song.id),
+            current: contains(song: song),
+            desired: desired,
+            setLocal: { self.setLocalSong(song, isLiked: $0) },
+            send: { try await self.api.setSongLiked(id: song.id, isLiked: $0) }
+        )
     }
 
     func toggle(playlist: Playlist) {
@@ -564,36 +567,77 @@ final class LibraryStore {
             return
         }
 
-        let wasSubscribed = contains(playlist: playlist)
-        guard !wasSubscribed || canUnsubscribe(playlist) else { return }
-        if wasSubscribed {
-            favoritePlaylists.removeAll { $0.id == playlist.id }
-        } else {
-            var summary = playlist
-            summary.tracks = []
-            favoritePlaylists.insert(summary, at: 0)
+        let subscribed = contains(playlist: playlist)
+        guard !subscribed || canUnsubscribe(playlist) else { return }
+        let task = updateFavorite(
+            key: .playlist(playlist.id),
+            current: subscribed,
+            desired: !subscribed,
+            setLocal: { desired in
+                self.favoritePlaylists.removeAll { $0.id == playlist.id }
+                if desired {
+                    var summary = playlist
+                    summary.tracks = []
+                    self.favoritePlaylists.insert(summary, at: 0)
+                }
+                self.persistContentInBackground()
+            },
+            send: { try await self.api.setPlaylistSubscribed(id: playlist.id, isSubscribed: $0) }
+        )
+        reportFavoriteError(from: task)
+    }
+
+    private func reportFavoriteError(from task: Task<Void, Error>) {
+        Task {
+            do {
+                try await task.value
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    // Keep one writer per item. Taps during a request update its desired state.
+    private func updateFavorite(
+        key: FavoriteKey,
+        current: Bool,
+        desired: Bool,
+        setLocal: @escaping @MainActor (Bool) -> Void,
+        send: @escaping @MainActor (Bool) async throws -> Void
+    ) -> Task<Void, Error> {
+        if current != desired { setLocal(desired) }
+        if let pending = pendingFavorites[key] {
+            pendingFavorites[key] = (desired, pending.task)
+            return pending.task
         }
 
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                try await self.api.setPlaylistSubscribed(
-                    id: playlist.id,
-                    isSubscribed: !wasSubscribed
-                )
-                if !wasSubscribed {
-                    self.playFavoriteFeedback()
-                }
-            } catch {
-                if wasSubscribed {
-                    self.favoritePlaylists.insert(playlist, at: 0)
-                } else {
-                    self.favoritePlaylists.removeAll { $0.id == playlist.id }
-                }
-                self.errorMessage = error.localizedDescription
+        let task = Task<Void, Error> { @MainActor in
+            defer {
+                if !Task.isCancelled { pendingFavorites[key] = nil }
             }
-            await self.persistContent()
+            var confirmed = current
+            while true {
+                try Task.checkCancellation()
+                guard let target = pendingFavorites[key]?.desired, target != confirmed else { return }
+                do {
+                    try await send(target)
+                } catch {
+                    try Task.checkCancellation()
+                    if pendingFavorites[key]?.desired == confirmed { return }
+                    setLocal(confirmed)
+                    throw error
+                }
+                try Task.checkCancellation()
+                confirmed = target
+                if confirmed && pendingFavorites[key]?.desired == true {
+                    playFavoriteFeedback()
+                }
+            }
         }
+        pendingFavorites[key] = (desired, task)
+        return task
     }
 
     func toggle(podcast: Podcast) {
@@ -686,6 +730,10 @@ final class LibraryStore {
 
     func add(song: Song, to playlist: Playlist) async throws {
         guard isLoggedIn else { throw APIError.notLoggedIn }
+        if playlist.id == likedPlaylistID {
+            try await setSongFavorite(song, desired: true).value
+            return
+        }
         guard playlist.creator?.userID == profile?.id else {
             throw LibraryOperationError.playlistIsNotOwned
         }
@@ -709,6 +757,8 @@ final class LibraryStore {
     }
 
     private func clearRemoteContent() {
+        for pending in pendingFavorites.values { pending.task.cancel() }
+        pendingFavorites.removeAll()
         lastSuccessfulRefresh = nil
         favoriteSongPageLoadTask?.cancel()
         favoriteSongPageLoadTask = nil
