@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -69,6 +70,10 @@ final class LibraryStore {
         self.settings = settings
     }
 
+    private func playFavoriteFeedback() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
     var isLoggedIn: Bool {
         !settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -112,6 +117,7 @@ final class LibraryStore {
         favoriteArtists.removeAll { $0.id == artist.id }
         if isFollowed {
             favoriteArtists.insert(artist, at: 0)
+            playFavoriteFeedback()
         }
         await persistContent()
     }
@@ -125,6 +131,7 @@ final class LibraryStore {
         favoriteAlbums.removeAll { $0.id == album.id }
         if isSubscribed {
             favoriteAlbums.insert(album, at: 0)
+            playFavoriteFeedback()
         }
         await persistContent()
     }
@@ -541,6 +548,9 @@ final class LibraryStore {
             guard let self else { return }
             do {
                 try await self.api.setSongLiked(id: song.id, isLiked: !wasLiked)
+                if !wasLiked {
+                    self.playFavoriteFeedback()
+                }
             } catch {
                 self.setLocalSong(song, isLiked: wasLiked)
                 self.errorMessage = error.localizedDescription
@@ -571,6 +581,9 @@ final class LibraryStore {
                     id: playlist.id,
                     isSubscribed: !wasSubscribed
                 )
+                if !wasSubscribed {
+                    self.playFavoriteFeedback()
+                }
             } catch {
                 if wasSubscribed {
                     self.favoritePlaylists.insert(playlist, at: 0)
@@ -622,6 +635,9 @@ final class LibraryStore {
                 id: podcast.id,
                 isSubscribed: isSubscribed
             )
+            if isSubscribed {
+                playFavoriteFeedback()
+            }
         } catch {
             subscribedPodcasts = previousPodcasts
             subscribedPodcastTotalCount = previousTotalCount
@@ -674,6 +690,7 @@ final class LibraryStore {
             throw LibraryOperationError.playlistIsNotOwned
         }
         try await api.addSong(id: song.id, toPlaylistID: playlist.id)
+        playFavoriteFeedback()
     }
 
     func clearAccountData() {
