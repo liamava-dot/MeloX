@@ -65,6 +65,11 @@ final class DownloadStore {
     @ObservationIgnored
     private var queuedDownloads: [QueuedDownload] = []
 
+    // Removing an entry suppresses a delayed automatic download, while its
+    // independent play-count write is still allowed to finish.
+    @ObservationIgnored
+    private var pendingAutomaticCacheChecks: [UUID: Int] = [:]
+
     @ObservationIgnored
     private let maximumConcurrentDownloadCount = 3
 
@@ -180,25 +185,53 @@ final class DownloadStore {
 
     func recordPlayback(_ song: Song) {
         guard AppFeatureAvailability.downloads,
-              settings.isContentFeatureEnabled(.downloads) else {
+              settings.isContentFeatureEnabled(.downloads),
+              let database else {
             return
         }
-        do {
-            guard let database else { return }
-            let count = try database.recordPlayback(songID: song.id)
-            guard settings.automaticallyCachesFrequentlyPlayedSongs,
-                  count >= settings.automaticCachePlaybackThreshold,
-                  !contains(songID: song.id),
-                  !isDownloading(songID: song.id) else {
+        let requestID = UUID()
+        let revision = database.playbackCountRevision
+        let accountCookie = settings.cookie
+        pendingAutomaticCacheChecks[requestID] = song.id
+
+        // A real playback start owns this write. Subsequent track switches do
+        // not cancel it, and the song is captured rather than read after await.
+        Task { @MainActor [weak self] in
+            defer { self?.pendingAutomaticCacheChecks[requestID] = nil }
+            do {
+                let count = try await database.recordPlayback(
+                    songID: song.id,
+                    revision: revision
+                )
+                guard let self,
+                      let count,
+                      pendingAutomaticCacheChecks[requestID] == song.id,
+                      settings.cookie == accountCookie,
+                      AppFeatureAvailability.downloads,
+                      settings.isContentFeatureEnabled(.downloads),
+                      settings.automaticallyCachesFrequentlyPlayedSongs,
+                      count >= settings.automaticCachePlaybackThreshold,
+                      !contains(songID: song.id),
+                      !isDownloading(songID: song.id) else {
+                    return
+                }
+                start(song, quality: settings.automaticCacheQuality)
+            } catch is CancellationError {
                 return
+            } catch {
+                guard let self,
+                      pendingAutomaticCacheChecks[requestID] == song.id,
+                      settings.cookie == accountCookie,
+                      settings.isContentFeatureEnabled(.downloads) else { return }
+                errorMessage = L10n.format("ui.error.download.record_play_count_failed", error.localizedDescription)
             }
-            start(song, quality: settings.automaticCacheQuality)
-        } catch {
-            errorMessage = L10n.format("ui.error.download.record_play_count_failed", error.localizedDescription)
         }
     }
 
     func cancel(songID: Int) {
+        pendingAutomaticCacheChecks = pendingAutomaticCacheChecks.filter {
+            $0.value != songID
+        }
         queuedDownloads.removeAll { $0.song.id == songID }
         let task = tasks[songID]
         if let task {
@@ -252,6 +285,7 @@ final class DownloadStore {
     }
 
     func removeAll() {
+        pendingAutomaticCacheChecks.removeAll()
         queuedDownloads.removeAll()
         tasks.values.forEach { $0.cancel() }
         tasks.removeAll()
@@ -310,6 +344,7 @@ final class DownloadStore {
     }
 
     func resetAutomaticCacheHistory() {
+        pendingAutomaticCacheChecks.removeAll()
         errorMessage = nil
         do {
             guard let database else {

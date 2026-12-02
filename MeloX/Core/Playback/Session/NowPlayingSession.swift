@@ -14,6 +14,14 @@ final class NowPlayingSession {
     private var nowPlayingInfo: [String: Any] = [:]
     private var artworkTask: Task<Void, Never>?
     private var representedSongID: Int?
+    private let artworkDecoder = NowPlayingArtworkDecoder()
+    private var lastPlaybackPublication: PlaybackPublication?
+
+    private struct PlaybackPublication: Equatable {
+        let position: TimeInterval
+        let duration: TimeInterval
+        let isPlaying: Bool
+    }
 
     private var nowPlayingCenter: MPNowPlayingInfoCenter {
         .default()
@@ -41,8 +49,11 @@ final class NowPlayingSession {
         queueCount: Int,
         lyricsDisplaySettings: NowPlayingLyricsDisplaySettings
     ) {
+        let publication = PlaybackPerformanceTrace.begin("NowPlayingSetSong", songID: song.id)
+        defer { PlaybackPerformanceTrace.end("NowPlayingSetSong", publication) }
         representedSongID = song.id
         artworkTask?.cancel()
+        lastPlaybackPublication = nil
         let metadata = NowPlayingLyricsFormatter.metadata(
             songTitle: song.name,
             songArtist: song.artistText,
@@ -111,20 +122,30 @@ final class NowPlayingSession {
         isPlaying: Bool
     ) {
         guard representedSongID != nil else { return }
-        nowPlayingInfo[MPMediaItemPropertyPlaybackDuration] = max(duration, 0)
-        nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(position, 0)
+        let value = PlaybackPublication(
+            position: max(position, 0), duration: max(duration, 0), isPlaying: isPlaying
+        )
+        guard value != lastPlaybackPublication else { return }
+        let publication = PlaybackPerformanceTrace.begin("NowPlayingUpdate", songID: representedSongID ?? 0)
+        defer { PlaybackPerformanceTrace.end("NowPlayingUpdate", publication) }
+        nowPlayingInfo[MPMediaItemPropertyPlaybackDuration] = value.duration
+        nowPlayingInfo[MPNowPlayingInfoPropertyElapsedPlaybackTime] = value.position
         nowPlayingInfo[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
         nowPlayingInfo[MPNowPlayingInfoPropertyDefaultPlaybackRate] = 1.0
         nowPlayingCenter.nowPlayingInfo = nowPlayingInfo
-        nowPlayingCenter.playbackState = isPlaying ? .playing : .paused
-        commandCenter.playCommand.isEnabled = !isPlaying
-        commandCenter.pauseCommand.isEnabled = isPlaying
+        if lastPlaybackPublication?.isPlaying != isPlaying {
+            nowPlayingCenter.playbackState = isPlaying ? .playing : .paused
+            commandCenter.playCommand.isEnabled = !isPlaying
+            commandCenter.pauseCommand.isEnabled = isPlaying
+        }
+        lastPlaybackPublication = value
     }
 
     func clear() {
         representedSongID = nil
         artworkTask?.cancel()
         artworkTask = nil
+        lastPlaybackPublication = nil
         nowPlayingInfo = [:]
         nowPlayingCenter.nowPlayingInfo = nil
         nowPlayingCenter.playbackState = .stopped
@@ -182,13 +203,20 @@ final class NowPlayingSession {
 
     private func loadArtwork(from url: URL?, songID: Int) {
         guard let url else { return }
+        let decoder = artworkDecoder
         artworkTask = Task { [weak self] in
             do {
                 let (data, _) = try await URLSession.shared.data(from: url)
                 try Task.checkCancellation()
-                guard let image = UIImage(data: data),
+                let image = await decoder.image(from: data)
+                // Song-ID equality alone is insufficient for a rapid A -> B -> A.
+                // The first A's task must remain invalid even when A is selected again.
+                try Task.checkCancellation()
+                guard let image,
                       let self,
                       self.representedSongID == songID else { return }
+                let artworkUpdate = PlaybackPerformanceTrace.begin("NowPlayingArtwork", songID: songID)
+                defer { PlaybackPerformanceTrace.end("NowPlayingArtwork", artworkUpdate) }
                 let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                 self.nowPlayingInfo[MPMediaItemPropertyArtwork] = artwork
                 self.nowPlayingCenter.nowPlayingInfo = self.nowPlayingInfo
@@ -196,5 +224,17 @@ final class NowPlayingSession {
                 // Artwork is optional; metadata and controls remain usable without it.
             }
         }
+    }
+}
+
+/// Serialize image preparation away from MainActor. Keep the original artwork
+/// resolution; only the prepared image and final metadata cross back to the UI.
+private actor NowPlayingArtworkDecoder {
+    func image(from data: Data) -> UIImage? {
+        guard !Task.isCancelled else { return nil }
+        let decoding = PlaybackPerformanceTrace.begin("NowPlayingArtworkDecode")
+        defer { PlaybackPerformanceTrace.end("NowPlayingArtworkDecode", decoding) }
+        guard let image = UIImage(data: data) else { return nil }
+        return image.preparingForDisplay() ?? image
     }
 }

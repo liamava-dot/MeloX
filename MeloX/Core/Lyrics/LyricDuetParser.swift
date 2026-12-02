@@ -4,32 +4,32 @@ import Foundation
 /// equivalent information from TTML agents; NetEase's YRC payload does not
 /// expose those agents, so the ordinary LRC track is used as the source of
 /// truth even when YRC is selected for display.
-enum LyricDuetParser {
-    private struct SourceLine {
+nonisolated enum LyricDuetParser {
+    private nonisolated struct SourceLine {
         let order: Int
         let time: TimeInterval
         let text: String
     }
 
-    private struct RoleLabel: Hashable {
+    private nonisolated struct RoleLabel: Hashable {
         let identifier: String
         let displayName: String
         let kind: LyricAgentKind
     }
 
-    private struct InlineRole {
+    private nonisolated struct InlineRole {
         let role: RoleLabel
         let content: String
         let prefixCharacterCount: Int
     }
 
-    private struct RoleEvent {
+    private nonisolated struct RoleEvent {
         let time: TimeInterval
         let order: Int
         let role: RoleLabel
     }
 
-    private struct SourceAssignment {
+    private nonisolated struct SourceAssignment {
         let time: TimeInterval
         let normalizedText: String
         let role: RoleLabel

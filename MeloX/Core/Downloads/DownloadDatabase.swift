@@ -3,6 +3,11 @@ import GRDB
 
 final class DownloadDatabase {
     private let databaseQueue: DatabaseQueue
+    private let playbackCountEpoch = PlaybackCountEpoch()
+
+    var playbackCountRevision: UUID {
+        playbackCountEpoch.current
+    }
 
     init(
         fileManager: FileManager = .default,
@@ -67,6 +72,9 @@ final class DownloadDatabase {
     }
 
     func clearPlaybackCounts() throws {
+        // Invalidate requests that have not reached the writer queue yet.
+        // An already executing write finishes before the serialized DELETE.
+        playbackCountEpoch.invalidate()
         try databaseQueue.write { database in
             try database.execute(
                 sql: "DELETE FROM playbackCounts"
@@ -80,8 +88,14 @@ final class DownloadDatabase {
     }
 
     @discardableResult
-    func recordPlayback(songID: Int) throws -> Int {
-        try databaseQueue.write { database in
+    func recordPlayback(songID: Int, revision: UUID) async throws -> Int? {
+        // This interval includes asynchronous queue/transaction waiting; it is
+        // elapsed time, not time spent blocking the main actor.
+        let write = PlaybackPerformanceTrace.begin("PlaybackCountWrite", songID: songID)
+        defer { PlaybackPerformanceTrace.end("PlaybackCountWrite", write) }
+        let epoch = playbackCountEpoch
+        return try await databaseQueue.write { database -> Int? in
+            guard epoch.matches(revision) else { return nil }
             try database.execute(
                 sql: """
                 INSERT INTO playbackCounts (songID, playCount)
@@ -117,6 +131,32 @@ final class DownloadDatabase {
             }
         }
         try migrator.migrate(databaseQueue)
+    }
+}
+
+/// Shared only between the main-actor reset and GRDB's serial writer queue.
+/// The revision check belongs inside the transaction so delayed work cannot
+/// re-create play counts after the user clears their cache history.
+private nonisolated final class PlaybackCountEpoch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var revision = UUID()
+
+    var current: UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        return revision
+    }
+
+    func matches(_ expected: UUID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return revision == expected
+    }
+
+    func invalidate() {
+        lock.lock()
+        defer { lock.unlock() }
+        revision = UUID()
     }
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-enum LyricSource: String, Hashable, Sendable {
+nonisolated enum LyricSource: String, Hashable, Sendable {
     case amll
     case netease
     case qqMusic
@@ -14,7 +14,7 @@ enum LyricSource: String, Hashable, Sendable {
     }
 }
 
-enum LyricSourcePreference: String, CaseIterable, Identifiable, Hashable, Sendable {
+nonisolated enum LyricSourcePreference: String, CaseIterable, Identifiable, Hashable, Sendable {
     case automatic
     case amll
     case netease
@@ -41,14 +41,14 @@ enum LyricSourcePreference: String, CaseIterable, Identifiable, Hashable, Sendab
     }
 }
 
-struct ResolvedLyrics: Hashable, Sendable {
+nonisolated struct ResolvedLyrics: Hashable, Sendable {
     let source: LyricSource
     let quality: LyricQuality
     let lines: [LyricLine]
     let isPureMusic: Bool
 }
 
-enum LyricQuality: Int, Hashable, Sendable {
+nonisolated enum LyricQuality: Int, Hashable, Sendable {
     case fallback
     case qqMusicLineSynchronized
     case neteaseLineSynchronized
@@ -57,7 +57,7 @@ enum LyricQuality: Int, Hashable, Sendable {
     case amllTTML
 }
 
-struct LyricsSongMetadata: Hashable, Sendable {
+nonisolated struct LyricsSongMetadata: Hashable, Sendable {
     let id: Int
     let title: String
     let album: String
@@ -73,7 +73,7 @@ struct LyricsSongMetadata: Hashable, Sendable {
     }
 }
 
-struct NeteaseLyricPayload: Sendable {
+nonisolated struct NeteaseLyricPayload: Sendable {
     let yrc: String?
     let lrc: String?
     let translatedYRC: String?
@@ -83,14 +83,14 @@ struct NeteaseLyricPayload: Sendable {
     let isPureMusic: Bool
 }
 
-struct QQLyricPayload: Sendable {
+nonisolated struct QQLyricPayload: Sendable {
     let verbatim: String?
     let lineSynchronized: String?
     let translation: String?
     let romanization: String?
 }
 
-enum LyricSourceError: LocalizedError {
+nonisolated enum LyricSourceError: LocalizedError {
     case invalidResponse
     case noLyrics
 

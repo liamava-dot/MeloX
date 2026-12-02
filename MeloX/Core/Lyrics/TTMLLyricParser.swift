@@ -1,6 +1,6 @@
 import Foundation
 
-enum TTMLLyricParser {
+nonisolated enum TTMLLyricParser {
     static func parse(_ source: String) -> [LyricLine] {
         guard let root = TTMLDocument.parse(source) else { return [] }
 
@@ -343,7 +343,7 @@ enum TTMLLyricParser {
     }
 }
 
-private struct AuxiliaryTrack {
+private nonisolated struct AuxiliaryTrack {
     let language: String?
     let text: String
     let syllables: [LyricSyllable]

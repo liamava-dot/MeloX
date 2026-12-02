@@ -15,6 +15,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     private(set) var channelCount: AVAudioChannelCount = 2
     private var player: AudioStreaming.AudioPlayer?
     private var pendingStop: Task<Void, Never>?
+    private var pendingPreparation: Task<PreparedAudioPlaybackGraph?, Never>?
     private var loadContinuation: CheckedContinuation<Bool, Never>?
     private var source: PlaybackSource?
     private var finishedPosition: TimeInterval?
@@ -75,29 +76,90 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         initialSeek = max(startAt, 0)
         isSeeking = true
         transition(to: .loading)
-        let format = await AudioPlaybackFormat.load(from: source.url)
-        await pendingStop?.value
-        guard itemID == id, !Task.isCancelled else { return false }
-        pendingStop = nil
-        let player = AudioStreaming.AudioPlayer(
-            configuration: AudioPlayerConfiguration(
-                bufferSizeInSeconds: max(source.preferredForwardBufferDuration, 8),
-                secondsRequiredToStartPlaying: 0.3, gracePeriodAfterSeekInSeconds: 0.1),
-            outputFormat: format)
-        self.player = player
-        channelCount = format?.channelCount ?? 2
-        player.volume = 0
-        player.delegate = self
-        equalizer.attach(to: player)
+        let url = source.url
+        let bufferDuration = max(source.preferredForwardBufferDuration, 8)
+        let configuration = equalizer.configuration
+        let precedingPreparation = pendingPreparation
+        let precedingStop = pendingStop
         #if os(iOS)
-        let analyzer = PlaybackAudioSpectrumAnalyzer(sharedSpectrum: spectrum)
-        player.frameFiltering.add(entry: "melox.spectrum") { buffer, _ in
-            analyzer.process(buffer: buffer)
-        }
+        let spectrum = spectrum
         #endif
+        let preparation = Task.detached(priority: .userInitiated) {
+            // Rapid A -> B -> A swipes must not build several abandoned graphs
+            // at once, or start a replacement before its old hardware has stopped.
+            let precedingGraph = await precedingPreparation?.value
+            // A completed build can still be waiting to resume on MainActor.
+            // clear() has invalidated that load, so dispose its unclaimed graph
+            // before constructing this replacement (discard is one-shot).
+            precedingGraph?.discard()
+            await precedingStop?.value
+            guard !Task.isCancelled else { return nil as PreparedAudioPlaybackGraph? }
+            let formatInterval = PlaybackPerformanceTrace.begin("AudioFormatProbe")
+            let format = await AudioPlaybackFormat.load(from: url)
+            PlaybackPerformanceTrace.end("AudioFormatProbe", formatInterval)
+            guard !Task.isCancelled else { return nil }
+            let graphInterval = PlaybackPerformanceTrace.begin("AudioGraphPreparation")
+            let playerInterval = PlaybackPerformanceTrace.begin("AudioPlayerInit")
+            let player = AudioStreaming.AudioPlayer(
+                configuration: AudioPlayerConfiguration(
+                    bufferSizeInSeconds: bufferDuration,
+                    secondsRequiredToStartPlaying: 0.3, gracePeriodAfterSeekInSeconds: 0.1),
+                outputFormat: format)
+            PlaybackPerformanceTrace.end("AudioPlayerInit", playerInterval)
+            player.volume = 0
+            let equalizerInterval = PlaybackPerformanceTrace.begin("AudioEqualizerAttach")
+            let nodes = AudioEqualizerProcessor.prepareNodes(
+                attachedTo: player, configuration: configuration)
+            PlaybackPerformanceTrace.end("AudioEqualizerAttach", equalizerInterval)
+            #if os(iOS)
+            let analyzer = PlaybackAudioSpectrumAnalyzer(sharedSpectrum: spectrum)
+            player.frameFiltering.add(entry: "melox.spectrum") { buffer, _ in
+                analyzer.process(buffer: buffer)
+            }
+            #endif
+            let graph = PreparedAudioPlaybackGraph(
+                player: player, nodes: nodes, channelCount: format?.channelCount ?? 2)
+            PlaybackPerformanceTrace.end("AudioGraphPreparation", graphInterval)
+            guard !Task.isCancelled else {
+                graph.discard()
+                return nil
+            }
+            return graph
+        }
+        pendingPreparation = preparation
+        let preparedGraph = await withTaskCancellationHandler {
+            await preparation.value
+        } onCancel: {
+            preparation.cancel()
+        }
+        guard let graph = preparedGraph else {
+            if itemID == id { pendingPreparation = nil }
+            return false
+        }
+        guard itemID == id, !Task.isCancelled else {
+            // Empty the ownership box off-main as well as stopping the player.
+            // Copies of the task result must not release the graph on MainActor.
+            await Task.detached(priority: .userInitiated) { graph.discard() }.value
+            return false
+        }
+        pendingPreparation = nil
+        pendingStop = nil
+        do {
+            // Finish ownership transfer before suspending on the load continuation.
+            // The load task must not retain a second copy of a later-retired graph.
+            guard let prepared = graph.take() else { return false }
+            player = prepared.player
+            channelCount = prepared.channelCount
+            equalizer.adopt(prepared.nodes, preparedConfiguration: configuration)
+            prepared.player.delegate = self
+        }
         return await withCheckedContinuation { continuation in
             loadContinuation = continuation
-            player.play(url: source.url)
+            // Keep installation and the first play command ordered on MainActor.
+            // A detached play could otherwise run after a rapid clear()/stop().
+            let interval = PlaybackPerformanceTrace.begin("AudioPlayerEnqueue")
+            player?.play(url: source.url)
+            PlaybackPerformanceTrace.end("AudioPlayerEnqueue", interval)
         }
     }
 
@@ -153,6 +215,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     }
 
     func clear() {
+        pendingPreparation?.cancel()
         itemID = nil
         itemIdentifier = nil
         source = nil
@@ -239,4 +302,43 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     func audioPlayerDidFinishBuffering(player: AudioStreaming.AudioPlayer, with entryId: AudioEntryId) {}
     func audioPlayerDidCancel(player: AudioStreaming.AudioPlayer, queuedItems: [AudioEntryId]) {}
     func audioPlayerDidReadMetadata(player: AudioStreaming.AudioPlayer, metadata: [String: String]) {}
+}
+
+// AudioStreaming and AVAudioNode are not Sendable. This locked, one-shot box
+// transfers an unpublished graph from its builder to exactly one load call.
+// After take()/discard(), completed task results retain no audio resources.
+private nonisolated final class PreparedAudioPlaybackGraph: @unchecked Sendable {
+    nonisolated struct Components {
+        let player: AudioStreaming.AudioPlayer
+        let nodes: AudioEqualizerProcessor.PreparedNodes
+        let channelCount: AVAudioChannelCount
+    }
+
+    private let lock = NSLock()
+    private var components: Components?
+
+    init(player: AudioStreaming.AudioPlayer,
+         nodes: AudioEqualizerProcessor.PreparedNodes,
+         channelCount: AVAudioChannelCount) {
+        components = Components(player: player, nodes: nodes, channelCount: channelCount)
+    }
+
+    func take() -> Components? {
+        lock.lock()
+        defer { lock.unlock() }
+        let result = components
+        components = nil
+        return result
+    }
+
+    func discard() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let components else { return }
+        self.components = nil
+        // Both obsolete-load cleanup and the following builder may discard the
+        // same box. Serialize the entire stop, not just taking its references.
+        // Only background paths discard; a valid main-actor adoption never races it.
+        components.player.stop()
+    }
 }

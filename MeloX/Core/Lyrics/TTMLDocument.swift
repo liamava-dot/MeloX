@@ -1,7 +1,7 @@
 import Foundation
 
-final class TTMLNode {
-    enum Content {
+nonisolated final class TTMLNode {
+    nonisolated enum Content {
         case text(String)
         case child(TTMLNode)
     }
@@ -72,7 +72,7 @@ final class TTMLNode {
     }
 }
 
-enum TTMLDocument {
+nonisolated enum TTMLDocument {
     static func parse(_ source: String) -> TTMLNode? {
         guard let data = source.data(using: .utf8) else { return nil }
         let delegate = TTMLDocumentBuilder()
@@ -85,7 +85,7 @@ enum TTMLDocument {
     }
 }
 
-private final class TTMLDocumentBuilder: NSObject, XMLParserDelegate {
+private nonisolated final class TTMLDocumentBuilder: NSObject, XMLParserDelegate {
     private(set) var root: TTMLNode?
     private var stack: [TTMLNode] = []
 

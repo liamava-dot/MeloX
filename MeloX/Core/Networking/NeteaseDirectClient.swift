@@ -34,12 +34,13 @@ final class NeteaseDirectClient {
         requestData["header"] = header
         requestData["e_r"] = false
         let json = try jsonString(requestData)
-        let message = "nobody\(uri)use\(json)md5forencrypt"
-        let digest = Insecure.MD5.hash(data: Data(message.utf8)).map { String(format: "%02x", $0) }.joined()
-        let payload = "\(uri)-36cd479b6b5-\(json)-36cd479b6b5-\(digest)"
-        let params = try aesECB(Data(payload.utf8), key: "e82ckenh8dichen8")
-            .map { String(format: "%02X", $0) }
-            .joined()
+        // Snapshot credentials with the JSON before yielding to the encoder.
+        // A later account change must not mix its cookie with the old header.
+        let requestCookie = authenticated
+            ? encodedCookieHeader(header)
+            : cookieHeader(os: "ios", appVersion: "9.0.90")
+        let params = try await Self.encodedEAPIParameters(uri: uri, json: json)
+        try Task.checkCancellation()
         let path = uri.replacingOccurrences(of: "/api/", with: "/eapi/")
         guard let url = URL(string: "\(domain)\(path)") else {
             throw APIError.requestEncoding
@@ -50,7 +51,7 @@ final class NeteaseDirectClient {
             userAgent: authenticated
                 ? "NeteaseMusic 9.0.90/5038 (iPhone; iOS 16.2; zh_CN)"
                 : "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
-            cookieHeaderOverride: authenticated ? encodedCookieHeader(header) : nil
+            cookieHeaderOverride: requestCookie
         )
     }
 
@@ -66,23 +67,25 @@ final class NeteaseDirectClient {
 
         let attempts = retryEmptyResponse ? 3 : 1
         for attempt in 0..<attempts {
+            try Task.checkCancellation()
             var requestData = data
             requestData["csrf_token"] = csrfToken
             let json = try jsonString(requestData)
             let secretKey = makeWeapiSecretKey()
-            let firstPass = try aesCBC(Data(json.utf8), key: "0CoJUm6Qyw8W8jud")
-                .base64EncodedString()
-            let params = try aesCBC(Data(firstPass.utf8), key: secretKey)
-                .base64EncodedString()
-            let encSecKey = try rsaEncryptWeapiSecret(secretKey)
+            let requestCookie = processedWeapiCookieHeader(for: uri)
+            let encoded = try await Self.encodedWEAPIParameters(
+                json: json,
+                secretKey: secretKey
+            )
+            try Task.checkCancellation()
 
             do {
                 return try await send(
                     url: url,
-                    form: ["params": params, "encSecKey": encSecKey],
+                    form: ["params": encoded.params, "encSecKey": encoded.encSecKey],
                     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0",
                     referer: "https://music.163.com",
-                    cookieHeaderOverride: processedWeapiCookieHeader(for: uri)
+                    cookieHeaderOverride: requestCookie
                 )
             } catch APIError.emptyResponse(let statusCode) {
                 guard attempt + 1 < attempts else {
@@ -214,6 +217,8 @@ final class NeteaseDirectClient {
         data: Data,
         response: URLResponse
     ) throws -> Response {
+        let decoding = PlaybackPerformanceTrace.begin("APIResponseDecode")
+        defer { PlaybackPerformanceTrace.end("APIResponseDecode", decoding) }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
@@ -446,7 +451,41 @@ final class NeteaseDirectClient {
         return string
     }
 
-    private func aesECB(_ data: Data, key: String) throws -> Data {
+    // Explicit @concurrent is required with approachable concurrency: an async
+    // helper alone would otherwise inherit the caller's main-actor execution.
+    @concurrent
+    private nonisolated static func encodedEAPIParameters(
+        uri: String,
+        json: String
+    ) async throws -> String {
+        try Task.checkCancellation()
+        let encoding = PlaybackPerformanceTrace.begin("EAPIRequestEncoding")
+        defer { PlaybackPerformanceTrace.end("EAPIRequestEncoding", encoding) }
+        let message = "nobody\(uri)use\(json)md5forencrypt"
+        let digest = Insecure.MD5.hash(data: Data(message.utf8)).map { String(format: "%02x", $0) }.joined()
+        let payload = "\(uri)-36cd479b6b5-\(json)-36cd479b6b5-\(digest)"
+        return try aesECB(Data(payload.utf8), key: "e82ckenh8dichen8")
+            .map { String(format: "%02X", $0) }
+            .joined()
+    }
+
+    @concurrent
+    private nonisolated static func encodedWEAPIParameters(
+        json: String,
+        secretKey: String
+    ) async throws -> (params: String, encSecKey: String) {
+        try Task.checkCancellation()
+        let encoding = PlaybackPerformanceTrace.begin("WEAPIRequestEncoding")
+        defer { PlaybackPerformanceTrace.end("WEAPIRequestEncoding", encoding) }
+        let firstPass = try aesCBC(Data(json.utf8), key: "0CoJUm6Qyw8W8jud")
+            .base64EncodedString()
+        let params = try aesCBC(Data(firstPass.utf8), key: secretKey)
+            .base64EncodedString()
+        let encSecKey = try rsaEncryptWeapiSecret(secretKey)
+        return (params, encSecKey)
+    }
+
+    private nonisolated static func aesECB(_ data: Data, key: String) throws -> Data {
         var output = Data(count: data.count + kCCBlockSizeAES128)
         let outputCapacity = output.count
         var outputLength = 0
@@ -476,7 +515,7 @@ final class NeteaseDirectClient {
         return output
     }
 
-    private func aesCBC(_ data: Data, key: String) throws -> Data {
+    private nonisolated static func aesCBC(_ data: Data, key: String) throws -> Data {
         let iv = "0102030405060708"
         var output = Data(count: data.count + kCCBlockSizeAES128)
         let outputCapacity = output.count
@@ -517,7 +556,7 @@ final class NeteaseDirectClient {
         })
     }
 
-    private func rsaEncryptWeapiSecret(_ secret: String) throws -> String {
+    private nonisolated static func rsaEncryptWeapiSecret(_ secret: String) throws -> String {
         guard let subjectPublicKeyInfo = Data(base64Encoded: Self.weapiPublicKey),
               subjectPublicKeyInfo.count > 22 else {
             throw APIError.requestEncoding
@@ -564,7 +603,7 @@ final class NeteaseDirectClient {
         return encrypted.map { String(format: "%02x", $0) }.joined()
     }
 
-    private static let weapiPublicKey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
+    private nonisolated static let weapiPublicKey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
 
     static let checkToken = "9ca17ae2e6ffcda170e2e6ee8af14fbabdb988f225b3868eb2c15a879b9a83d274a790ac8ff54a97b889d5d42af0feaec3b92af58cff99c470a7eafd88f75e839a9ea7c14e909da883e83fb692a3abdb6b92adee9e"
 }

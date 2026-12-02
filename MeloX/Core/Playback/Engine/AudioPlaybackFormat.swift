@@ -1,6 +1,9 @@
 @preconcurrency import AVFoundation
 
-enum AudioPlaybackFormat {
+nonisolated enum AudioPlaybackFormat {
+    // In this target, an unannotated async method otherwise inherits MainActor.
+    // Local AVAudioFile construction and format probing must not block UI frames.
+    @concurrent
     static func load(from url: URL) async -> AVAudioFormat? {
         let format: AVAudioFormat
         if url.isFileURL {

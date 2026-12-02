@@ -21,6 +21,7 @@ final class LyricsStore {
     }
 
     func load(for song: Song?) async {
+        guard !Task.isCancelled else { return }
         loadGeneration += 1
         let generation = loadGeneration
 
@@ -44,7 +45,8 @@ final class LyricsStore {
             let loaded = try await service.load(
                 for: LyricsSongMetadata(song: song)
             ) { [weak self] update in
-                guard let self, generation == self.loadGeneration else {
+                guard !Task.isCancelled,
+                      let self, generation == self.loadGeneration else {
                     return
                 }
                 self.lyrics = update.lines
