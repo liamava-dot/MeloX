@@ -14,6 +14,7 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
     private(set) var error: Error?
     private(set) var channelCount: AVAudioChannelCount = 2
     private var player: AudioStreaming.AudioPlayer?
+    private var pendingStop: Task<Void, Never>?
     private var loadContinuation: CheckedContinuation<Bool, Never>?
     private var source: PlaybackSource?
     private var finishedPosition: TimeInterval?
@@ -75,7 +76,9 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         isSeeking = true
         transition(to: .loading)
         let format = await AudioPlaybackFormat.load(from: source.url)
+        await pendingStop?.value
         guard itemID == id, !Task.isCancelled else { return false }
+        pendingStop = nil
         let player = AudioStreaming.AudioPlayer(
             configuration: AudioPlayerConfiguration(
                 bufferSizeInSeconds: max(source.preferredForwardBufferDuration, 8),
@@ -155,15 +158,21 @@ final class AudioPlaybackDeck: NSObject, @preconcurrency AudioPlayerDelegate {
         source = nil
         finishedPosition = nil
         currentEntryID = nil
-        player?.delegate = nil
-        player?.stop()
-        player = nil
+        if let retiringPlayer = player {
+            retiringPlayer.volume = 0
+            retiringPlayer.delegate = nil
+            player = nil
+            equalizer.releaseNodes()
+            // stop() synchronously stops the hardware and resets its buffers.
+            pendingStop = Task.detached(priority: .userInitiated) {
+                retiringPlayer.stop()
+            }
+        }
         initialSeek = nil
         isSeeking = false
         wantsPlayback = false
         playbackRate = 1
         error = nil
-        resetAutoMixEqualizer()
         loadContinuation?.resume(returning: false)
         loadContinuation = nil
         transition(to: .idle)

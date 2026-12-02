@@ -32,6 +32,11 @@ final class AudioEqualizerProcessor {
         player.attach(nodes: [equalizer, autoMixEqualizer])
     }
 
+    func releaseNodes() {
+        equalizer = nil
+        autoMixEqualizer = nil
+    }
+
     func update(configuration: AudioEqualizerConfiguration) {
         self.configuration = configuration
         equalizer?.bypass = !configuration.isEnabled
