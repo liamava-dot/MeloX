@@ -1,6 +1,6 @@
 import Foundation
 
-struct PlaybackSnapshot: Codable {
+nonisolated struct PlaybackSnapshot: Codable, Sendable {
     let queue: [Song]
     let currentIndex: Int
     let progress: TimeInterval
@@ -17,27 +17,50 @@ struct PlaybackSnapshot: Codable {
 
 @MainActor
 final class PlaybackPersistence {
-    private enum Key {
+    private nonisolated enum Key {
         static let snapshot = "player.playbackSnapshot"
     }
 
+    private static let storageQueue = DispatchQueue(label: "MeloX.PlaybackPersistence", qos: .utility)
     private let defaults: UserDefaults
+    private var pendingWrite: DispatchWorkItem?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
     }
 
     func load() -> PlaybackSnapshot? {
-        guard let data = defaults.data(forKey: Key.snapshot) else { return nil }
+        let data = Self.storageQueue.sync { defaults.data(forKey: Key.snapshot) }
+        guard let data else { return nil }
         return try? JSONDecoder().decode(PlaybackSnapshot.self, from: data)
     }
 
     func save(_ snapshot: PlaybackSnapshot) {
-        guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        defaults.set(data, forKey: Key.snapshot)
+        enqueue(snapshot)
     }
 
     func clear() {
-        defaults.removeObject(forKey: Key.snapshot)
+        enqueue(nil)
+    }
+
+    private func enqueue(_ snapshot: PlaybackSnapshot?) {
+        // Progress ticks and track changes can supersede a save before it starts.
+        pendingWrite?.cancel()
+        let write = Self.makeWrite(snapshot, defaults: defaults)
+        pendingWrite = write
+        Self.storageQueue.async(execute: write)
+    }
+
+    private nonisolated static func makeWrite(
+        _ snapshot: PlaybackSnapshot?, defaults: UserDefaults
+    ) -> DispatchWorkItem {
+        DispatchWorkItem {
+            guard let snapshot else {
+                defaults.removeObject(forKey: Key.snapshot)
+                return
+            }
+            guard let data = try? JSONEncoder().encode(snapshot) else { return }
+            defaults.set(data, forKey: Key.snapshot)
+        }
     }
 }

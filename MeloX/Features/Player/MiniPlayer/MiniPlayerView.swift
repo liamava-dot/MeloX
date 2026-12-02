@@ -115,16 +115,17 @@ struct MiniPlayerView: View {
             guard dragAnchor == nil, motion == nil else { return }
             onExpand()
         } label: {
-            TimelineView(.animation(paused: motion == nil)) { _ in
-                strip.offset(x: motion?.offset(at: .now) ?? dragOffset)
-            }
-            .clipped()
-            .contentShape(.rect)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { width in
-                trackWidth = width
-            }
+            strip
+                .animation(motion?.animation) { content in
+                    content.offset(x: motion?.end ?? dragOffset)
+                }
+                .clipped()
+                .contentShape(.rect)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.size.width
+                } action: { width in
+                    trackWidth = width
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: song.name))
@@ -288,6 +289,11 @@ struct MiniPlayerView: View {
         let end: CGFloat
         let duration: Double
         let initialSlope: CGFloat
+
+        // Match the interruption calculation below while SwiftUI animates the offset.
+        var animation: Animation {
+            .timingCurve(1.0 / 3, Double(initialSlope) / 3, 2.0 / 3, 1, duration: duration)
+        }
 
         func offset(at now: ContinuousClock.Instant) -> CGFloat {
             let elapsed = began.duration(to: now).components
