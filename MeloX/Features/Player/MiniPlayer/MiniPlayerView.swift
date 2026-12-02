@@ -269,8 +269,17 @@ struct MiniPlayerView: View {
         let target = -CGFloat(targetSlot) * trackWidth
         let distance = target - dragOffset
         let speed = distance * velocity > 0 ? abs(velocity) : 0
-        let base = 0.10 + 0.18 * min(1, abs(distance) / max(trackWidth, 1))
-        let duration = max(0.001, min(base, 2 * abs(distance) / max(speed, 1)))
+        let remaining = abs(distance)
+        let fraction = min(1, remaining / max(trackWidth, 1))
+        let duration: CGFloat
+        if targetSlot == 0 {
+            let base = 0.10 + 0.18 * fraction
+            duration = max(0.001, min(base, 2 * remaining / max(speed, 1)))
+        } else {
+            // A fast flick shapes the easing without rushing through the incoming title.
+            // Taper the duration over the last 24 points when the drag is almost complete.
+            duration = max(0.001, (0.28 + 0.16 * fraction) * min(1, remaining / 24))
+        }
         var cards = trackCards(song: song, offset: dragOffset)
         if let incoming, !cards.contains(where: { $0.slot == targetSlot }) {
             cards.removeAll { $0.id == incoming.id }
