@@ -2,13 +2,13 @@ import Foundation
 
 @MainActor
 final class LyricsService {
-    private enum FetchEvent: Sendable {
+    private nonisolated enum FetchEvent: Sendable {
         case amll(String)
         case netease(NeteaseLyricPayload)
         case qqMusic(QQLyricPayload)
     }
 
-    private struct CacheKey: Hashable {
+    private nonisolated struct CacheKey: Hashable {
         let song: LyricsSongMetadata
         let preference: LyricSourcePreference
         let usesAMLL: Bool
@@ -19,6 +19,7 @@ final class LyricsService {
     private let settings: AppSettings
     private let amllClient: AMLLLyricsClient
     private let qqMusicClient: QQMusicLyricsClient
+    private let resolutionWorker = LyricsResolutionWorker()
     private var cache: [CacheKey: ResolvedLyrics] = [:]
     private var cacheOrder: [CacheKey] = []
 
@@ -38,6 +39,7 @@ final class LyricsService {
         for song: LyricsSongMetadata,
         onUpdate: @MainActor (ResolvedLyrics) -> Void
     ) async throws -> ResolvedLyrics {
+        try Task.checkCancellation()
         let preference = settings.lyricsSourcePreference
         let usesAMLL = preference.usesSource(
             .amll,
@@ -67,9 +69,14 @@ final class LyricsService {
             // Load NetEase first so lyrics appear immediately instead of
             // waiting for the slower third-party lookups.
             if let payload = try? await api.neteaseLyrics(id: song.id) {
+                try Task.checkCancellation()
                 sources.netease = payload
+                let resolved = try await resolutionWorker.resolve(
+                    sources, preference: .netease
+                )
+                try Task.checkCancellation()
                 publish(
-                    LyricSourceMerger.resolve(sources, preference: .netease),
+                    resolved,
                     into: &latest,
                     onUpdate: onUpdate
                 )
@@ -79,7 +86,7 @@ final class LyricsService {
             // Wait for every remaining source before re-running the normal
             // automatic quality ranking with the complete collection.
             if usesAMLL || usesQQMusic {
-                await withTaskGroup(of: FetchEvent?.self) { group in
+                try await withThrowingTaskGroup(of: FetchEvent?.self) { group in
                     if usesAMLL {
                         group.addTask {
                             guard let ttml = try? await amllClient.lyrics(songID: song.id) else {
@@ -97,21 +104,27 @@ final class LyricsService {
                         }
                     }
 
-                    for await event in group {
-                        guard !Task.isCancelled, let event else { continue }
-                        merge(event, into: &sources, song: song)
+                    for try await event in group {
+                        try Task.checkCancellation()
+                        guard let event else { continue }
+                        try await merge(event, into: &sources, song: song)
+                        try Task.checkCancellation()
                     }
                 }
                 try Task.checkCancellation()
             }
 
+            let resolved = try await resolutionWorker.resolve(
+                sources, preference: .automatic
+            )
+            try Task.checkCancellation()
             publish(
-                LyricSourceMerger.resolve(sources, preference: .automatic),
+                resolved,
                 into: &latest,
                 onUpdate: onUpdate
             )
         } else {
-            await withTaskGroup(of: FetchEvent?.self) { group in
+            try await withThrowingTaskGroup(of: FetchEvent?.self) { group in
                 group.addTask {
                     guard let payload = try? await api.neteaseLyrics(id: song.id) else {
                         return nil
@@ -135,16 +148,18 @@ final class LyricsService {
                     }
                 }
 
-                for await event in group {
-                    guard !Task.isCancelled, let event else { continue }
-                    guard merge(event, into: &sources, song: song) else {
-                        continue
-                    }
+                for try await event in group {
+                    try Task.checkCancellation()
+                    guard let event else { continue }
+                    let accepted = try await merge(event, into: &sources, song: song)
+                    try Task.checkCancellation()
+                    guard accepted else { continue }
+                    let resolved = try await resolutionWorker.resolve(
+                        sources, preference: preference
+                    )
+                    try Task.checkCancellation()
                     publish(
-                        LyricSourceMerger.resolve(
-                            sources,
-                            preference: preference
-                        ),
+                        resolved,
                         into: &latest,
                         onUpdate: onUpdate
                     )
@@ -163,16 +178,16 @@ final class LyricsService {
         _ event: FetchEvent,
         into sources: inout LyricSourceCollection,
         song: LyricsSongMetadata
-    ) -> Bool {
+    ) async throws -> Bool {
+        try Task.checkCancellation()
         switch event {
         case .amll(let ttml):
             // AMLL is keyed by the NetEase song ID, but a few files in its
             // database carry different metadata. Never let a mismatched TTML
             // win automatic priority.
-            if let metadata = AMLLLyricMetadata(ttml: ttml),
-               !metadata.matches(song: song) {
-                return false
-            }
+            let accepted = try await resolutionWorker.acceptsAMLL(ttml, for: song)
+            try Task.checkCancellation()
+            guard accepted else { return false }
             sources.amllTTML = ttml
         case .netease(let payload):
             sources.netease = payload
@@ -187,7 +202,7 @@ final class LyricsService {
         into latest: inout ResolvedLyrics?,
         onUpdate: @MainActor (ResolvedLyrics) -> Void
     ) {
-        guard let resolved else { return }
+        guard !Task.isCancelled, let resolved else { return }
         guard latest.map({
             resolved != $0 && resolved.quality.rawValue >= $0.quality.rawValue
         }) ?? true else { return }

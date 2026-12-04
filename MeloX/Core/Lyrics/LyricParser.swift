@@ -1,6 +1,6 @@
 import Foundation
 
-enum LyricParser {
+nonisolated enum LyricParser {
     static func parse(
         yrc: String,
         lrc: String,
@@ -487,7 +487,7 @@ enum LyricParser {
     private static let textMatchWindow: TimeInterval = 5
 }
 
-private enum SecondaryLyricKind {
+private nonisolated enum SecondaryLyricKind {
     case translation
     case romanization
 
@@ -510,11 +510,11 @@ private enum SecondaryLyricKind {
     }
 }
 
-private struct YRCCredits: Decodable {
-    struct Item: Decodable {
+private nonisolated struct YRCCredits: Decodable {
+    nonisolated struct Item: Decodable {
         let text: String?
 
-        private enum CodingKeys: String, CodingKey {
+        private nonisolated enum CodingKeys: String, CodingKey {
             case text = "tx"
         }
     }
@@ -522,7 +522,7 @@ private struct YRCCredits: Decodable {
     let timestamp: Int
     let items: [Item]
 
-    private enum CodingKeys: String, CodingKey {
+    private nonisolated enum CodingKeys: String, CodingKey {
         case timestamp = "t"
         case items = "c"
     }

@@ -1,16 +1,18 @@
 import Foundation
 
-struct LyricSourceCollection: Sendable {
+nonisolated struct LyricSourceCollection: Sendable {
     var amllTTML: String?
     var netease: NeteaseLyricPayload?
     var qqMusic: QQLyricPayload?
 }
 
-enum LyricSourceMerger {
+nonisolated enum LyricSourceMerger {
     static func resolve(
         _ sources: LyricSourceCollection,
         preference: LyricSourcePreference = .automatic
     ) -> ResolvedLyrics? {
+        let resolution = PlaybackPerformanceTrace.begin("LyricsResolve")
+        defer { PlaybackPerformanceTrace.end("LyricsResolve", resolution) }
         switch preference {
         case .automatic:
             return resolveAutomatic(sources)

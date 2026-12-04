@@ -664,7 +664,17 @@ final class PlayerStore {
     }
 
     func next() async {
+        PlaybackPerformanceTrace.event("NextRequested", songID: currentSong?.id ?? 0)
         await moveToNext(recordingCurrentPlayback: true)
+    }
+
+    func adjacentQueueIndex(by offset: Int) -> Int? {
+        if offset < 0, shouldRestartCurrentSong { return nil }
+        return playbackQueue.adjacentIndex(by: offset, wraps: repeatMode == .all)
+    }
+
+    private var shouldRestartCurrentSong: Bool {
+        settings.previousRestartsCurrentSong && progress > 5
     }
 
     private func moveToNext(recordingCurrentPlayback: Bool) async {
@@ -694,8 +704,9 @@ final class PlayerStore {
     }
 
     func previous() async {
+        PlaybackPerformanceTrace.event("PreviousRequested", songID: currentSong?.id ?? 0)
         guard !queue.isEmpty else { return }
-        if settings.previousRestartsCurrentSong, progress > 5 {
+        if shouldRestartCurrentSong {
             seek(to: 0)
             return
         }
@@ -1109,6 +1120,9 @@ final class PlayerStore {
         queueChanged: Bool = false
     ) async {
         guard let song = playbackQueue.currentSong else { return }
+        let trackLoad = PlaybackPerformanceTrace.begin("TrackLoad", songID: song.id)
+        defer { PlaybackPerformanceTrace.end("TrackLoad", trackLoad) }
+        let mainWork = PlaybackPerformanceTrace.begin("TrackChangeMainWork", songID: song.id)
         let formerSongID = currentSong?.id
         if song.id != formerSongID {
             playbackRecoveryAttempts = 0
@@ -1163,13 +1177,19 @@ final class PlayerStore {
         if queueChanged {
             onListenTogetherQueueEdit?()
         }
+        PlaybackPerformanceTrace.end("TrackChangeMainWork", mainWork)
 
         do {
-            let source = try await playbackSourceRetryingTransientFailure(
-                for: song,
-                cachedDetailedSong: cachedDetailedSong,
-                generation: generation
-            )
+            let source: PlaybackSource
+            do {
+                let resolution = PlaybackPerformanceTrace.begin("SourceResolution", songID: song.id)
+                defer { PlaybackPerformanceTrace.end("SourceResolution", resolution) }
+                source = try await playbackSourceRetryingTransientFailure(
+                    for: song,
+                    cachedDetailedSong: cachedDetailedSong,
+                    generation: generation
+                )
+            }
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
             isResolvingSource = false
             currentPlaybackSource = source
@@ -1341,6 +1361,7 @@ final class PlayerStore {
                     self.isLoading = false
                 }
             case .playing:
+                PlaybackPerformanceTrace.event("PlaybackReady", songID: self.currentSong?.id ?? 0)
                 self.isPlaying = true
                 self.isLoading = false
                 self.currentLoadShouldAutoplay = true

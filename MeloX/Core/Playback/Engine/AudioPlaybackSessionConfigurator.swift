@@ -13,6 +13,8 @@ enum AudioPlaybackSessionConfigurator {
     private(set) static var isApplyingConfiguration = false
 
     static func activate() throws {
+        let activation = PlaybackPerformanceTrace.begin("AudioSessionActivation")
+        defer { PlaybackPerformanceTrace.end("AudioSessionActivation", activation) }
         let session = AVAudioSession.sharedInstance()
         if session.category == .playAndRecord {
             return

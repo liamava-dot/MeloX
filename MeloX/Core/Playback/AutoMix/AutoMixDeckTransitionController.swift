@@ -167,13 +167,21 @@ final class AutoMixDeckTransitionController {
     }
 
     func reset() {
-        cancel(wantsPlayback: false)
+        // Both decks are being discarded. Pausing the outgoing engine here would
+        // synchronously stop its hardware just before clear() stops it again.
+        wantsPlayback = false
+        preparationGeneration += 1
+        envelopeTask?.cancel()
+        envelopeTask = nil
+        preparedTransition = nil
+        activeTransition = nil
         for deck in decks {
             deck.clear()
         }
         activeDeckIndex = 0
         deckGains = [1, 0]
         applyOutputVolumes()
+        onTransitionProgress?(0)
     }
 
     func setVolume(_ volume: Double) {

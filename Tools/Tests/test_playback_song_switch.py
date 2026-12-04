@@ -184,8 +184,13 @@ class SongSwitchTests(unittest.TestCase):
                 )
                 executable = Path(directory) / "regression"
                 flags = ["-D", "IOS_LISTEN_TOGETHER"] if app == "MeloX" else []
+                trace_sources = (
+                    [str(session / "PlaybackPerformanceTrace.swift")]
+                    if app == "MeloX" else []
+                )
                 compile_result = subprocess.run(
-                    ["swiftc", "-parse-as-library", *flags, str(swift), "-o", str(executable)],
+                    ["swiftc", "-parse-as-library", *flags, *trace_sources,
+                     str(swift), "-o", str(executable)],
                     capture_output=True, text=True,
                 )
                 self.assertEqual(compile_result.returncode, 0, compile_result.stderr)

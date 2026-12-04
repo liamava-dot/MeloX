@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - personal/ios
+      - fix/ios-miniplayer-swipe-hitches
     paths:
       - 'MeloX/**'
       - 'MeloXWatchShared/**'
@@ -12,6 +13,11 @@ on:
       - 'MeloXLiveActivityShared/**'
       - 'MeloXLocalization/**'
       - 'MeloX.xcodeproj/**'
+      - 'Tools/Tests/test_audio_graph_preparation.py'
+      - 'Tools/Tests/test_lyrics_background_resolution.py'
+      - 'Tools/Tests/test_playback_count_async.py'
+      - 'Tools/Tests/test_playback_song_switch.py'
+      - 'Tools/Tests/test_netease_request_encoding.py'
       - 'build_ios_unsigned.sh'
       - '.github/workflows/ios-unsigned-ipa.yml'
 
@@ -34,6 +40,25 @@ jobs:
           xcodebuild -version
           test "$(xcodebuild -version | head -n 1)" = "Xcode 27.1"
           xcodebuild -list -project MeloX.xcodeproj
+
+      - name: Verify swipe regressions and original animation
+        if: github.ref == 'refs/heads/fix/ios-miniplayer-swipe-hitches'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          source = Path('MeloX/Features/Player/MiniPlayer/MiniPlayerView.swift').read_bytes()
+          expected = '3ec4b9d0ed95f272a04d1d72f0ad9ca6b8b2c7dc8e3d2dbd1e8cb45e64724ac2'
+          assert hashlib.sha256(source).hexdigest() == expected, 'Original MiniPlayer animation changed'
+          print('MiniPlayerView.swift matches original 0eb8df3 byte for byte')
+          PY
+          python3 Tools/Tests/test_playback_song_switch.py
+          python3 Tools/Tests/test_audio_graph_preparation.py
+          python3 Tools/Tests/test_lyrics_background_resolution.py
+          python3 Tools/Tests/test_playback_count_async.py
+          python3 Tools/Tests/test_netease_request_encoding.py
 
       - name: Build unsigned iOS IPA (downloads enabled)
         shell: bash
