@@ -5,7 +5,6 @@ import SwiftUI
 final class SearchTabState {
     var query = ""
     var submittedQuery: String?
-    var sourceID = ""
     var scope: SearchKind = .songs
     var suggestions: [String] = []
     var isPresented = false
@@ -35,7 +34,7 @@ struct SearchTabConfiguration: ViewModifier {
                 search.submit(search.query)
             }
             .searchSuggestions {
-                if search.sourceID.isEmpty, settings.searchSuggestionsEnabled {
+                if settings.searchSuggestionsEnabled {
                     ForEach(search.suggestions, id: \.self) { suggestion in
                         Button {
                             search.submit(suggestion)
@@ -50,12 +49,10 @@ struct SearchTabConfiguration: ViewModifier {
                 }
             }
             .searchScopes($search.scope) {
-                if search.sourceID.isEmpty {
-                    ForEach(SearchKind.allCases.filter {
-                        $0 != .podcasts || settings.isContentFeatureEnabled(.podcasts)
-                    }) { kind in
-                        Text(kind.title).tag(kind)
-                    }
+                ForEach(SearchKind.allCases.filter {
+                    $0 != .podcasts || settings.isContentFeatureEnabled(.podcasts)
+                }) { kind in
+                    Text(kind.title).tag(kind)
                 }
             }
     }

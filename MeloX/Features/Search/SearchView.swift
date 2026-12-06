@@ -22,9 +22,7 @@ struct SearchView: View {
 
     var body: some View {
         Group {
-            if !search.sourceID.isEmpty {
-                MusicSourceSearchResults(packageID: search.sourceID, query: search.query, player: player)
-            } else if trimmedQuery.isEmpty {
+            if trimmedQuery.isEmpty {
                 SearchDiscoveryView()
             } else if !isSearchSubmitted {
                 Color.clear
@@ -36,24 +34,11 @@ struct SearchView: View {
         }
         .navigationTitle("ui.navigation.search")
         .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Picker("ui.sources.title", selection: $search.sourceID) {
-                        Text("ui.common.netease_cloud_music").tag("")
-                        ForEach(MusicSourceLibrary.shared.enabled) { Text($0.manifest.name).tag($0.id) }
-                    }
-                } label: { Label("ui.sources.title", systemImage: "music.note.list") }
-            }
-        }
-        .onChange(of: MusicSourceLibrary.shared.enabled.map(\.id)) { _, ids in
-            if !ids.contains(search.sourceID) { search.sourceID = "" }
-        }
-        .task(id: "\(settings.searchSuggestionsEnabled):\(search.sourceID):\(search.query)") {
+        .task(id: "\(settings.searchSuggestionsEnabled):\(search.query)") {
             await loadSuggestions()
         }
         .overlay {
-            if search.sourceID.isEmpty, isSearchSubmitted, case .failed(let message) = phase {
+            if isSearchSubmitted, case .failed(let message) = phase {
                 ContentUnavailableView(
                     recognizedLink == nil
                         ? L10n.string("ui.search.failed")
@@ -63,7 +48,7 @@ struct SearchView: View {
                         : "link.badge.plus",
                     description: Text(message)
                 )
-            } else if search.sourceID.isEmpty, isSearchSubmitted,
+            } else if isSearchSubmitted,
                       recognizedLink == nil,
                       completedRequest == searchRequest,
                       phase == .loaded,
@@ -118,7 +103,7 @@ struct SearchView: View {
     private func loadSuggestions() async {
         search.suggestions = []
         let keywords = trimmedQuery
-        guard search.sourceID.isEmpty, settings.searchSuggestionsEnabled, !keywords.isEmpty,
+        guard settings.searchSuggestionsEnabled, !keywords.isEmpty,
               !isSearchSubmitted,
               NeteaseMusicLinkParser.parse(keywords) == nil else { return }
         do {
@@ -269,7 +254,7 @@ struct SearchView: View {
     }
 
     private var searchRequest: SearchRequest? {
-        guard search.sourceID.isEmpty, isSearchSubmitted else { return nil }
+        guard isSearchSubmitted else { return nil }
         return SearchRequest(query: trimmedQuery, kind: search.scope)
     }
 

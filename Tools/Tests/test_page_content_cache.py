@@ -19,7 +19,6 @@ SOURCES = [
     "MeloX/Core/Storage/AppStorageLocations.swift",
     "MeloX/Core/Models/Account/AccountModels.swift",
     "MeloX/Core/Models/Music/MusicModels.swift",
-    "MeloXShared/MusicSources/MusicSourceTrackID.swift",
     "MeloX/Core/Models/Music/SongAudioAvailability.swift",
     "MeloX/Core/Models/Music/SongCollectionPage.swift",
     "MeloX/Core/Models/Podcast/PodcastModels.swift",

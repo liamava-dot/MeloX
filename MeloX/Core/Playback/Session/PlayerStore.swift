@@ -1250,9 +1250,7 @@ final class PlayerStore {
 
         do {
             let source: PlaybackSource
-            if let ref = song.musicSource {
-                source = try await MusicSourceLibrary.shared.resolve(ref)
-            } else if LocalMusicLibrary.identifiers.contains(song.id) {
+            if LocalMusicLibrary.identifiers.contains(song.id) {
                 source = try await LocalMusicLibrary.shared.source(for: song.id)
             } else {
                 source = try await playbackSourceRetryingTransientFailure(

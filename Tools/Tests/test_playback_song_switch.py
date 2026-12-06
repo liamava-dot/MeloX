@@ -24,11 +24,7 @@ def method(source, signature):
 
 
 STUBS = r"""
-struct Song { let id = 2; let durationMS = 300_000; let musicSource: String? = nil }
-struct MusicSourceLibrary {
-    static let shared = Self()
-    func resolve(_ ref: String) async throws -> PlaybackSource { fatalError("Unexpected plugin source") }
-}
+struct Song { let id = 2; let durationMS = 300_000 }
 struct LocalMusicLibrary {
     static let shared = Self()
     static let identifiers = Int.min / 2 ..< Int.min / 4

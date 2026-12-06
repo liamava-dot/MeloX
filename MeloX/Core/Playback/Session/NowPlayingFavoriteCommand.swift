@@ -23,7 +23,7 @@ final class NowPlayingFavoriteCommand {
     }
 
     func represent(_ item: Song?) {
-        let song = item.flatMap { $0.id > 0 && $0.musicSource == nil && !$0.isPodcastProgram ? $0 : nil }
+        let song = item.flatMap { $0.id > 0 && !$0.isPodcastProgram ? $0 : nil }
         guard song?.id != songID else { return }
         songID = song?.id
         observation?.cancel()

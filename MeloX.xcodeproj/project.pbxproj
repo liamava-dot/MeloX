@@ -101,6 +101,28 @@
 			);
 			target = D30000000000000000000007 /* MeloX Desktop */;
 		};
+		A57E00000000000000000002 /* Exceptions for "MeloXShared" folder in "MeloX" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				MusicSources/Login/MusicSourceAccountSection.swift,
+				MusicSources/Login/MusicSourceLogin.swift,
+				MusicSources/Login/MusicSourceQRCode.swift,
+				MusicSources/Login/MusicSourceWebLogin.swift,
+				MusicSources/Login/QQMusicAuthorization.swift,
+				MusicSources/MusicSourceCatalog.swift,
+				MusicSources/MusicSourceConfiguration.swift,
+				MusicSources/MusicSourceLibrary.swift,
+				MusicSources/MusicSourceOperation.swift,
+				MusicSources/MusicSourcePackage.swift,
+				MusicSources/MusicSourceRuntime.swift,
+				MusicSources/MusicSourceSearchResults.swift,
+				MusicSources/MusicSourceSettings.swift,
+				MusicSources/MusicSourceTrackID.swift,
+				MusicSources/Packages/itunes-previews.meisource,
+				MusicSources/Packages/qq-music.meisource,
+			);
+			target = 6DB1D881300F5FA000FB3AEE /* MeloX */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +136,9 @@
 		};
 		A57E00000000000000000001 /* MeloXShared */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A57E00000000000000000002 /* Exceptions for "MeloXShared" folder in "MeloX" target */,
+			);
 			path = MeloXShared;
 			sourceTree = "<group>";
 		};

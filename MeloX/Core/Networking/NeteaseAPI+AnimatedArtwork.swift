@@ -6,7 +6,6 @@ extension NeteaseAPI {
     @available(iOS 26.0, *)
     func animatedArtworkVideoURL(for song: Song) async throws -> URL? {
         guard song.id > 0,
-              song.musicSource == nil,
               !song.isPodcastProgram else { return nil }
 
         let response: DynamicArtworkResponse = try await client.dynamicArtwork(songID: song.id)
