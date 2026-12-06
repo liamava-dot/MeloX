@@ -1,4 +1,3 @@
-import AVKit
 import MediaPlayer
 import SwiftUI
 
@@ -330,8 +329,6 @@ struct NowPlayingVolumeControl: View {
                     .layoutPriority(1)
                 Image(systemName: "speaker.wave.3.fill").font(.caption)
             }
-            AudioRoutePicker()
-                .frame(width: 44, height: 44)
         }
         .foregroundStyle(.white.opacity(0.62))
     }
@@ -356,17 +353,6 @@ struct NowPlayingVolumeControl: View {
                 .accessibilityLabel("ui.player.system_volume")
         }
     }
-}
-
-private struct AudioRoutePicker: UIViewRepresentable {
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
-        picker.tintColor = .white
-        picker.activeTintColor = .systemPink
-        return picker
-    }
-
-    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
 private final class AlignedSystemVolumeView: MPVolumeView {
