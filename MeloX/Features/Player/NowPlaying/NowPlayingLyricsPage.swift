@@ -8,6 +8,8 @@ enum NowPlayingLyricsPresentation: Equatable {
 
 struct NowPlayingLyricsPage: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(PlayerStore.self) private var player
+    @Environment(LyricsStore.self) private var lyricsStore
     @Environment(AppSettings.self) private var settings
 
     let song: Song
@@ -63,9 +65,19 @@ struct NowPlayingLyricsPage: View {
                 songHeader
             }
 
-            lyricsStyleContent
-                .id(settings.lyricsStyle)
-                .transition(.opacity)
+            if lyricsStore.songID == song.id, let text = lyricsStore.plainText {
+                ScrollView {
+                    Text(verbatim: text)
+                        .font(.title2.weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .onAppear { onInitialFocusPrepared?() }
+            } else {
+                lyricsStyleContent
+                    .id(settings.lyricsStyle)
+                    .transition(.opacity)
+            }
         }
         .padding(.top, sharedSongHeaderInset)
         .padding(.bottom, portraitContentBottomInset)
@@ -87,6 +99,12 @@ struct NowPlayingLyricsPage: View {
     @ViewBuilder
     private var lyricsStyleContent: some View {
         switch settings.lyricsStyle {
+        case .appleMusic where settings.usesMelismaRenderer && !lyrics.isEmpty:
+            MelismaLyricsSurface(lines: lyrics, player: player, settings: settings, active: isActive, foreground: .white)
+                .mask(AppleMusicLyricsView.viewportMask(bottomOpaque: isInterfaceHidden ? 0.92 : 0.84))
+                .padding(.bottom, isInterfaceHidden ? 0 : appleMusicBottomOverlayHeight)
+                .onAppear { onInitialFocusPrepared?() }
+                .simultaneousGesture(TapGesture().onEnded { onInterfaceInteraction?() })
         case .appleMusic:
             AppleMusicLyricsView(
                 lyrics: lyrics,

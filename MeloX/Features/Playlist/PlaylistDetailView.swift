@@ -18,6 +18,7 @@ struct PlaylistDetailView: View {
 
     @State private var playlist: Playlist?
     @State private var contentAccountToken: Int?
+    @State private var showsOrder = false
     @State private var pendingRemoval: Song?
     @State private var isRemovingTrack = false
     @State private var removalError: String?
@@ -103,6 +104,15 @@ struct PlaylistDetailView: View {
             }
             .task(id: trackLocator.request) {
                 await trackLocator.scroll(using: proxy, reduceMotion: accessibilityReduceMotion)
+            }
+        }
+        .sheet(isPresented: $showsOrder) {
+            PlaylistTrackOrderView(playlistID: id, api: api, library: library) { updated in
+                guard self.playlist?.id == updated.id else { return }
+                self.playlist = updated
+                loadedTrackOffset = updated.trackIDs.count
+                loadMoreTracksError = nil
+                await persistContent()
             }
         }
         .disabled(isRemovingTrack)
@@ -366,6 +376,10 @@ struct PlaylistDetailView: View {
             .accessibilityIdentifier("collection-toolbar-share")
 
             Menu {
+                if library.canDelete(playlist), playlist.trackCount > 1 {
+                    Button("ui.playlists.order.tracks", systemImage: "arrow.up.arrow.down") { showsOrder = true }
+                        .disabled(isLoadingMoreTracks || songToLocate != nil)
+                }
                 Button("ui.collection.locate_playing", systemImage: "scope") {
                     songToLocate = currentSongID
                 }

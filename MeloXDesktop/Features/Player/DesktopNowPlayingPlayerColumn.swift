@@ -27,7 +27,7 @@ struct DesktopNowPlayingPlayerColumn: View {
 
                 Spacer(minLength: 6 * elementScale)
 
-                favoriteButton(elementScale: elementScale)
+                if (model.player.currentSong?.id ?? 0) > 0 { favoriteButton(elementScale: elementScale) }
                 playerMenu(elementScale: elementScale)
             }
             .padding(.top, layout.metadataTopInset)
@@ -62,25 +62,13 @@ struct DesktopNowPlayingPlayerColumn: View {
                     )
                 )
                 .lineLimit(1)
-            Text(
-                [
-                    model.player.currentSong?.artistText,
-                    model.player.currentSong?.album?.name,
-                ]
-                .compactMap { $0 }
-                .joined(
-                    separator: L10n.string(
-                        "ui.common.title_detail_separator"
-                    )
-                )
-            )
+            DesktopMusicCredits(song: model.player.currentSong, color: .white.opacity(0.60))
             .font(
                 .system(
                     size: 14 * elementScale,
                     weight: .medium
                 )
             )
-            .foregroundStyle(.white.opacity(0.60))
             .lineLimit(1)
         }
     }
@@ -127,7 +115,7 @@ struct DesktopNowPlayingPlayerColumn: View {
                 }
 
                 Divider()
-                if model.settings.isContentFeatureEnabled(.downloads) {
+                if song.id > 0, model.settings.isContentFeatureEnabled(.downloads) {
                     Button("ui.common.download", systemImage: "arrow.down.circle") {
                         model.downloads.start(
                             song,
@@ -145,6 +133,7 @@ struct DesktopNowPlayingPlayerColumn: View {
                 Button("ui.listen_together.title", systemImage: "person.2.wave.2") {
                     model.ui.sheet = .listenTogether
                 }
+                .disabled(song.id <= 0)
                 if model.settings.beatNetDebugEnabled {
                     Divider()
                     Button(

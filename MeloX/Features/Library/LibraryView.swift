@@ -4,6 +4,9 @@ struct LibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
 
+    @Environment(LyricsStore.self) private var lyrics
+    @Environment(PlayerStore.self) private var player
+
     private let fixedPage: LibraryPage?
     private let showsNavigationTitle: Bool
 
@@ -37,10 +40,12 @@ struct LibraryView: View {
         Group {
             if availablePages.isEmpty {
                 ContentUnavailableView(
-                    "ui.library.pages_separated.title",
+                    "ui.library.no_visible_pages",
                     systemImage: "rectangle.3.group",
-                    description: Text("ui.library.pages_separated.message")
+                    description: Text("ui.settings.tab_layout.empty_pages_hint")
                 )
+            } else if section == .localMusic {
+                localMusicContent
             } else if section == .downloads {
                 LibraryDownloadsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             } else if !library.isLoggedIn {
@@ -147,6 +152,10 @@ struct LibraryView: View {
         .padding(.vertical, 8)
     }
 
+    private var localMusicContent: some View {
+        LocalMusicView(player: player, lyrics: lyrics, query: searchQuery, categoryHeader: scrollingCategoryHeader)
+    }
+
     private var loggedOutContent: some View {
         ScrollView {
             if let scrollingCategoryHeader {
@@ -195,6 +204,8 @@ struct LibraryView: View {
                 LibraryAlbumsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             case .podcasts:
                 SubscribedPodcastsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
+            case .localMusic:
+                localMusicContent
             case .downloads:
                 LibraryDownloadsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             case .cloud:
@@ -207,11 +218,13 @@ struct LibraryView: View {
 
     private var canSearchCurrentPage: Bool {
         !availablePages.isEmpty
-            && (section == .downloads || library.isLoggedIn)
+            && (section == .localMusic || section == .downloads || library.isLoggedIn)
     }
 
     private var searchPrompt: String {
         switch section {
+        case .localMusic:
+            L10n.string("ui.library.search.songs")
         case .songs:
             L10n.string("ui.library.search.favorite_songs")
         case .playlists:

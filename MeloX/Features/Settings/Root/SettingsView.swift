@@ -151,6 +151,8 @@ struct SettingsView: View {
             LyricsSettingsView()
         case .systemPlayback:
             SystemPlaybackSettingsView()
+        case .musicSources:
+            MusicSourceSettingsView()
         case .general:
             GeneralSettingsView()
         case .tabLayout:

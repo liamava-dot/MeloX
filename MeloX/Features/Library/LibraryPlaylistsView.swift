@@ -4,9 +4,11 @@ struct LibraryPlaylistsView: View {
     let searchQuery: String
     var categoryHeader: AnyView? = nil
 
+    @Environment(NeteaseAPI.self) private var api
     @Environment(LibraryStore.self) private var library
 
     @State private var showsCreation = false
+    @State private var showsOrder = false
     @State private var pendingDeletion: Playlist?
     @State private var isDeletingPlaylist = false
     @State private var deletionError: String?
@@ -94,10 +96,16 @@ struct LibraryPlaylistsView: View {
         }
 
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if library.favoritePlaylists.count > 1, !isSearching {
+                    Button("ui.playlists.order.library", systemImage: "arrow.up.arrow.down") { showsOrder = true }
+                }
                 Button("ui.playlists.create.title", systemImage: "plus") { showsCreation = true }
                     .disabled(!library.isLoggedIn)
             }
+        }
+        .sheet(isPresented: $showsOrder) {
+            LibraryPlaylistOrderView(api: api, library: library)
         }
         .sheet(isPresented: $showsCreation) {
             PlaylistCreationSheet { name, isPrivate in

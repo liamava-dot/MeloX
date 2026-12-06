@@ -95,6 +95,17 @@ struct DesktopRootView: View {
                 openWindow(id: "main")
             }
         }
+        .onOpenURL { url in
+            guard let link = MusicDeepLink(url) else { return }
+            ui.isNowPlayingPresented = false
+            if model.settings.hasCompletedOnboarding { ui.sheet = nil }
+            switch link.resource {
+            case .song: ui.navigate(to: .song(link.id))
+            case .playlist: ui.navigate(to: .playlist(link.id))
+            case .album: ui.navigate(to: .album(link.id))
+            case .artist: ui.navigate(to: .artist(link.id))
+            }
+        }
         .task { await model.bootstrap() }
         .task(id: ui.isNowPlayingPresented) {
             await updateNowPlayingLifecycle(
@@ -297,6 +308,7 @@ private struct DesktopSheetView: View {
 }
 
 struct DesktopSectionContentView: View {
+    @Environment(DesktopAppModel.self) private var model
     let section: DesktopSection
 
     var body: some View {
@@ -309,6 +321,8 @@ struct DesktopSectionContentView: View {
             DesktopDiscoveryView()
         case .radio:
             DesktopRadioView()
+        case .localMusic:
+            LocalMusicView(player: model.player, lyrics: model.lyrics).navigationTitle(section.title)
         case .recent,
              .songs,
              .playlists,

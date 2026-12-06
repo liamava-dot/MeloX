@@ -48,6 +48,10 @@ final class PlayerStore {
     private(set) var volume: Double = 1
     private(set) var isListenTogetherSessionActive = false
     private(set) var isHeartModeActive = false
+    private var roamingSession: UUID?
+    @ObservationIgnored private var roamingPage: Task<Void, Error>?
+    var isPrivateRoaming: Bool { roamingSession != nil }
+
     private(set) var repeatMode: RepeatMode = .off
     private(set) var isAutoplayEnabled = false
     private(set) var isAutoMixEnabled = false
@@ -66,6 +70,23 @@ final class PlayerStore {
 
     var currentAudioSpectrum: PlaybackAudioSpectrumSnapshot {
         engine.audioSpectrumSnapshot
+    }
+
+    @ObservationIgnored private var audioSpectrumObserverCount = 0
+
+    func beginAudioSpectrumObservation() {
+        audioSpectrumObserverCount += 1
+        if audioSpectrumObserverCount == 1 {
+            engine.setAudioSpectrumAnalysisEnabled(true)
+        }
+    }
+
+    func endAudioSpectrumObservation() {
+        guard audioSpectrumObserverCount > 0 else { return }
+        audioSpectrumObserverCount -= 1
+        if audioSpectrumObserverCount == 0 {
+            engine.setAudioSpectrumAnalysisEnabled(false)
+        }
     }
 
     var availablePlaybackQualities: [MusicQuality] {
@@ -126,7 +147,7 @@ final class PlayerStore {
         autoMixTransitionProgress != nil
     }
     var canPlayNext: Bool {
-        isAutoplayEnabled
+        isPrivateRoaming || isAutoplayEnabled
             || (
                 queue.count > 1
                     && playbackQueue.canMove(
@@ -253,6 +274,7 @@ final class PlayerStore {
     init(
         api: NeteaseAPI,
         settings: AppSettings,
+        library: LibraryStore,
         downloads: DownloadStore,
         lyricsNotificationController:
             LyricsNotificationController,
@@ -280,7 +302,7 @@ final class PlayerStore {
             engine: engine,
             analyzer: beatAnalyzer
         )
-        nowPlayingSession = NowPlayingSession()
+        nowPlayingSession = NowPlayingSession(settings: settings, api: api, library: library)
         lyricsLiveActivityController = LyricsLiveActivityController()
         self.lyricsNotificationController =
             lyricsNotificationController
@@ -332,6 +354,7 @@ final class PlayerStore {
         repeatMode = RepeatMode(rawValue: snapshot.repeatMode) ?? .off
         volume = min(max(snapshot.volume, 0), 1)
         historySourceID = snapshot.historySourceID
+        roamingSession = snapshot.privateRoamingEnabled == true && !settings.cookie.isEmpty ? UUID() : nil
         isHeartModeActive = snapshot.heartModeEnabled ?? false
         isAutoplayEnabled = snapshot.autoplayEnabled ?? false
         isAutoMixEnabled = snapshot.autoMixEnabled ?? false
@@ -365,6 +388,7 @@ final class PlayerStore {
         }
         isAutoplayEnabled = false
         isAutoMixEnabled = false
+        endPrivateRoaming()
         isHeartModeActive = false
         cancelAutoMixPreparation()
         updateQueueModeIndicator()
@@ -404,6 +428,7 @@ final class PlayerStore {
             return
         }
 
+        endPrivateRoaming()
         isHeartModeActive = false
         if adoptsRoomPlayMode, !listenTogetherPlayModeTouched {
             applyListenTogetherPlayMode(playMode)
@@ -521,6 +546,7 @@ final class PlayerStore {
     ) async {
         let formerQueueIDs = listenTogetherDisplaySongIDs
         recordCurrentPlayback()
+        if songs != nil || !queue.contains(where: { $0.id == song.id }) { endPrivateRoaming() }
         isHeartModeActive = false
         if let songs, !songs.isEmpty {
             let index = songs.firstIndex(where: { $0.id == song.id }) ?? 0
@@ -553,6 +579,41 @@ final class PlayerStore {
         )
     }
 
+    func startPrivateRoaming(with songs: [Song]) async {
+        await replaceQueueAndPlay(songs, sourceID: nil, activatesHeartMode: false, privateRoaming: true)
+    }
+
+    private func endPrivateRoaming() {
+        roamingPage?.cancel()
+        roamingPage = nil
+        roamingSession = nil
+    }
+
+    func loadRoamingPage() async throws {
+        guard let session = roamingSession else { return }
+        if let roamingPage { return try await roamingPage.value }
+        let cookie = settings.cookie
+        let task = Task { @MainActor in
+            defer { if roamingSession == session { roamingPage = nil } }
+            // The radio endpoint serves small batches and can repeat the previous batch.
+            for _ in 0..<3 {
+                let batch = try await api.personalFM()
+                try Task.checkCancellation()
+                guard roamingSession == session, cookie == settings.cookie else { throw CancellationError() }
+                var known = Set(queue.map(\.id))
+                let newSongs = batch.filter { known.insert($0.id).inserted }
+                if !newSongs.isEmpty {
+                    playbackQueue.append(contentsOf: newSongs)
+                    persistSnapshot()
+                    return
+                }
+            }
+            throw APIError.server(statusCode: 200, message: L10n.string("ui.home.error.no_playable_recommendations"))
+        }
+        roamingPage = task
+        try await task.value
+    }
+
     func playHeartMode(
         playlistID: Int,
         seedSongID: Int
@@ -578,13 +639,16 @@ final class PlayerStore {
     private func replaceQueueAndPlay(
         _ songs: [Song],
         sourceID: Int?,
-        activatesHeartMode: Bool
+        activatesHeartMode: Bool,
+        privateRoaming: Bool = false
     ) async {
         guard !songs.isEmpty else { return }
         recordCurrentPlayback()
         let queueChanged = songs.map(\.id) != listenTogetherDisplaySongIDs
         playbackQueue.replace(with: songs, startingAt: 0)
         historySourceID = sourceID
+        endPrivateRoaming()
+        if privateRoaming { roamingSession = UUID() }
         isHeartModeActive = activatesHeartMode
         hasRecordedCurrentStart = false
         await loadCurrentSong(autoplay: true, reportsToRoom: true, queueChanged: queueChanged)
@@ -669,7 +733,19 @@ final class PlayerStore {
 
     private func moveToNext(recordingCurrentPlayback: Bool) async {
         guard !queue.isEmpty else { return }
-        if !playbackQueue.canMove(
+        if isPrivateRoaming, unplayedQueueIndices.isEmpty {
+            let session = roamingSession
+            let index = currentIndex
+            do { try await loadRoamingPage() }
+            catch is CancellationError { return }
+            catch {
+                if session == roamingSession, let song = currentSong {
+                    playbackIssue = PlaybackIssue(song: song, error: error)
+                }
+                return
+            }
+            guard session == roamingSession, index == currentIndex else { return }
+        } else if !playbackQueue.canMove(
             by: 1,
             wraps: repeatMode == .all
         ), isAutoplayEnabled {
@@ -784,6 +860,14 @@ final class PlayerStore {
 
     func applySystemNowPlayingLyricsPreference() {
         updateNowPlayingLyricMetadata(force: true)
+    }
+
+    func applyLockScreenArtworkPreference() {
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            nowPlayingSession.applyLockScreenArtworkPreference()
+        }
+        #endif
     }
 
     func applyLyricsLiveActivityPreference() {
@@ -1165,11 +1249,18 @@ final class PlayerStore {
         }
 
         do {
-            let source = try await playbackSourceRetryingTransientFailure(
-                for: song,
-                cachedDetailedSong: cachedDetailedSong,
-                generation: generation
-            )
+            let source: PlaybackSource
+            if let ref = song.musicSource {
+                source = try await MusicSourceLibrary.shared.resolve(ref)
+            } else if LocalMusicLibrary.identifiers.contains(song.id) {
+                source = try await LocalMusicLibrary.shared.source(for: song.id)
+            } else {
+                source = try await playbackSourceRetryingTransientFailure(
+                    for: song,
+                    cachedDetailedSong: cachedDetailedSong,
+                    generation: generation
+                )
+            }
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
             isResolvingSource = false
             currentPlaybackSource = source
@@ -1298,6 +1389,12 @@ final class PlayerStore {
         isPlaying = false
         updateNowPlayingState()
 
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            nowPlayingSession.stopAnimatedArtwork()
+        }
+        #endif
+
         if let playbackError = error as? AudioPlaybackError,
            case .itemFailed = playbackError {
             engine.unload()
@@ -1317,10 +1414,20 @@ final class PlayerStore {
         currentLoadShouldAutoplay = false
         onListenTogetherTransport?(.pause, currentSong?.id)
         updateNowPlayingState()
+        #if os(iOS)
+        if #available(iOS 26.0, *) {
+            nowPlayingSession.stopAnimatedArtwork()
+        }
+        #endif
         persistSnapshot()
     }
 
     private func bindEngine() {
+        settings.airPlayLyricsLatency = engine.airPlayOutputLatency
+        engine.onOutputRouteChanged = { [weak self] in
+            guard let self else { return }
+            self.settings.airPlayLyricsLatency = self.engine.airPlayOutputLatency
+        }
         engine.onStateChanged = { [weak self] state in
             guard let self else { return }
             switch state {
@@ -1420,11 +1527,20 @@ final class PlayerStore {
             sample.position
         )
         progress = measuredProgress
-        reanchorPlaybackTimeline(
-            to: measuredProgress,
-            rate: sample.rate,
-            at: sample.sampledAt
-        )
+        if sample.origin == .periodic {
+            playbackTimelineClock.synchronizePeriodic(
+                to: measuredProgress,
+                rate: sample.rate,
+                at: sample.sampledAt,
+                duration: playbackDurationLimit
+            )
+        } else {
+            reanchorPlaybackTimeline(
+                to: measuredProgress,
+                rate: sample.rate,
+                at: sample.sampledAt
+            )
+        }
         updateNowPlayingLyricMetadata()
         updateLyricsLiveActivity()
         updateLyricsNotification()
@@ -1765,7 +1881,7 @@ final class PlayerStore {
 
     private func recordCurrentPlayback(completed: Bool = false) {
         guard hasRecordedCurrentStart,
-              let currentSong,
+              let currentSong, currentSong.id > 0,
               !currentSong.isPodcastProgram else {
             return
         }
@@ -1780,7 +1896,7 @@ final class PlayerStore {
     private func recordCurrentPlaybackStartIfNeeded() {
         guard !hasRecordedCurrentStart, let currentSong else { return }
         hasRecordedCurrentStart = true
-        guard !currentSong.isPodcastProgram else { return }
+        guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
         historyRecorder.recordRecentPlayback(
             song: currentSong,
             sourceID: historySourceID
@@ -1804,6 +1920,7 @@ final class PlayerStore {
                 volume: volume,
                 historySourceID: historySourceID,
                 heartModeEnabled: isHeartModeActive,
+                privateRoamingEnabled: isPrivateRoaming,
                 autoplayEnabled: isAutoplayEnabled,
                 autoMixEnabled: isAutoMixEnabled,
                 queueModeIndicator: queueModeIndicator?.rawValue
@@ -1852,10 +1969,10 @@ final class PlayerStore {
     }
 
     private func appendAutoplayRecommendationsIfNeeded() async {
-        guard isAutoplayEnabled,
+        guard isAutoplayEnabled, !isPrivateRoaming,
               !isLoadingAutoplayRecommendations,
               playbackQueue.upcomingIndices(wraps: false).isEmpty,
-              let currentSong,
+              let currentSong, currentSong.id > 0,
               !currentSong.isPodcastProgram else {
             return
         }
@@ -1986,6 +2103,11 @@ final class PlayerStore {
         generation: Int
     ) {
         audioAvailabilityTask?.cancel()
+        guard song.id > 0 else {
+            currentSongAudioAvailability = song.audioAvailability
+            isResolvingCurrentSongAudioAvailability = false
+            return
+        }
         if let detailedSong = detailedPlaybackSongs[song.id] {
             currentSongAudioAvailability =
                 detailedSong.audioAvailability

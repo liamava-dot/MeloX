@@ -437,11 +437,13 @@ final class PlayerStore {
         _ song: Song,
         in songs: [Song]? = nil,
         sourceID: Int? = nil,
-        startAt: TimeInterval = 0
+        startAt: TimeInterval = 0,
+        inListedOrder: Bool = false
     ) async {
         recordCurrentPlayback()
         isHeartModeActive = false
         if let songs, !songs.isEmpty {
+            if inListedOrder && isShuffled { toggleShuffle() }
             let index = songs.firstIndex(where: { $0.id == song.id }) ?? 0
             playbackQueue.replace(with: songs, startingAt: index)
             historySourceID = sourceID
@@ -1065,7 +1067,11 @@ final class PlayerStore {
 
         do {
             let source: PlaybackSource
-            if let downloadedSource = downloads.localPlaybackSource(songID: song.id) {
+            if let ref = song.musicSource {
+                source = try await MusicSourceLibrary.shared.resolve(ref)
+            } else if LocalMusicLibrary.identifiers.contains(song.id) {
+                source = try await LocalMusicLibrary.shared.source(for: song.id)
+            } else if let downloadedSource = downloads.localPlaybackSource(songID: song.id) {
                 source = downloadedSource
                 isUsingDownloadedSource = true
             } else if let cachedDetailedSong {
@@ -1229,11 +1235,20 @@ final class PlayerStore {
             sample.position
         )
         progress = measuredProgress
-        reanchorPlaybackTimeline(
-            to: measuredProgress,
-            rate: sample.rate,
-            at: sample.sampledAt
-        )
+        if sample.origin == .periodic {
+            playbackTimelineClock.synchronizePeriodic(
+                to: measuredProgress,
+                rate: sample.rate,
+                at: sample.sampledAt,
+                duration: playbackDurationLimit
+            )
+        } else {
+            reanchorPlaybackTimeline(
+                to: measuredProgress,
+                rate: sample.rate,
+                at: sample.sampledAt
+            )
+        }
         updateNowPlayingLyricMetadata()
         updateLyricsLiveActivity()
         updateLyricsNotification()
@@ -1581,7 +1596,7 @@ final class PlayerStore {
 
     private func recordCurrentPlayback(completed: Bool = false) {
         guard hasRecordedCurrentStart,
-              let currentSong,
+              let currentSong, currentSong.id > 0,
               !currentSong.isPodcastProgram else {
             return
         }
@@ -1596,7 +1611,7 @@ final class PlayerStore {
     private func recordCurrentPlaybackStartIfNeeded() {
         guard !hasRecordedCurrentStart, let currentSong else { return }
         hasRecordedCurrentStart = true
-        guard !currentSong.isPodcastProgram else { return }
+        guard currentSong.id > 0, !currentSong.isPodcastProgram else { return }
         historyRecorder.recordRecentPlayback(
             song: currentSong,
             sourceID: historySourceID
@@ -1671,7 +1686,7 @@ final class PlayerStore {
         guard isAutoplayEnabled,
               !isLoadingAutoplayRecommendations,
               playbackQueue.upcomingIndices(wraps: false).isEmpty,
-              let currentSong,
+              let currentSong, currentSong.id > 0,
               !currentSong.isPodcastProgram else {
             return
         }
@@ -1806,6 +1821,11 @@ final class PlayerStore {
         generation: Int
     ) {
         audioAvailabilityTask?.cancel()
+        guard song.id > 0 else {
+            currentSongAudioAvailability = song.audioAvailability
+            isResolvingCurrentSongAudioAvailability = false
+            return
+        }
         if let detailedSong = detailedPlaybackSongs[song.id] {
             currentSongAudioAvailability =
                 detailedSong.audioAvailability

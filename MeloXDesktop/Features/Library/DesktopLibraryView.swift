@@ -7,6 +7,7 @@ struct DesktopLibraryView: View {
     let section: DesktopSection
 
     @State private var showsCreation = false
+    @State private var showsOrder = false
     @State private var pendingDeletion: Playlist?
     @State private var isDeletingPlaylist = false
     @State private var deletionError: String?
@@ -74,7 +75,7 @@ struct DesktopLibraryView: View {
         }
         .toolbar {
             if section == .songs && !model.ui.isNowPlayingPresented {
-                ToolbarItem(placement: .principal) {
+                let searchField = ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
@@ -96,6 +97,11 @@ struct DesktopLibraryView: View {
                     .frame(width: 332, height: 36)
                     .background(.regularMaterial, in: .capsule)
                     .accessibilityElement(children: .contain)
+                }
+                if #available(macOS 26.0, *) {
+                    searchField.sharedBackgroundVisibility(.hidden)
+                } else {
+                    searchField
                 }
             }
         }
@@ -147,6 +153,9 @@ struct DesktopLibraryView: View {
             if section == .cloud {
                 await model.cloud.refresh()
             }
+        }
+        .sheet(isPresented: $showsOrder) {
+            LibraryPlaylistOrderView(api: model.api, library: model.library)
         }
         .sheet(isPresented: $showsCreation) {
             PlaylistCreationSheet { name, isPrivate in
@@ -223,6 +232,9 @@ struct DesktopLibraryView: View {
             }
             .disabled(model.downloads.downloadedSongs.isEmpty)
         case .playlists:
+            if model.library.favoritePlaylists.count > 1 {
+                Button("ui.playlists.order.library", systemImage: "arrow.up.arrow.down") { showsOrder = true }
+            }
             Button("ui.playlists.create.title", systemImage: "plus") { showsCreation = true }
                 .disabled(!model.library.isLoggedIn)
         case .cloud:
@@ -447,6 +459,7 @@ struct DesktopLibraryView: View {
                     DesktopMediaCard(
                         title: artist.name,
                         subtitle: artist.aliases.first,
+                        linksTitle: true,
                         artworkURL: artist.artworkURL,
                         isCircular: true,
                         action: { model.ui.navigate(to: .artist(artist.id)) }
@@ -466,7 +479,7 @@ struct DesktopLibraryView: View {
                 ForEach(albums) { album in
                     DesktopMediaCard(
                         title: album.name,
-                        subtitle: album.artistText,
+                        creditArtists: album.artists,
                         artworkURL: album.artworkURL,
                         action: { model.ui.navigate(to: .album(album.id)) }
                     )

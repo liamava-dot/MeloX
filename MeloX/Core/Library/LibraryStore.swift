@@ -44,15 +44,12 @@ final class LibraryStore {
     @ObservationIgnored
     private var favoriteSongIDs: [Int] = []
 
-    private enum FavoriteKey: Hashable {
-        case song(Int)
-        case playlist(Int)
-    }
-
     @ObservationIgnored
-    private var pendingFavorites: [FavoriteKey: (desired: Bool, task: Task<Void, Error>)] = [:]
+    private var pendingPlaylistFavorites: [Int: (desired: Bool, task: Task<Void, Error>)] = [:]
 
     private var favoriteSongIDSet: Set<Int> = []
+    private var favoriteStatusCookie: String?
+    @ObservationIgnored private var favoriteWrites: [Int: (write: SongFavoriteWrite, task: Task<Void, Error>)] = [:]
 
     @ObservationIgnored
     private let favoriteSongPageSize = 100
@@ -100,6 +97,10 @@ final class LibraryStore {
 
     func randomHeartModeSeedSongID() -> Int? {
         favoriteSongIDs.randomElement()
+    }
+
+    var hasCurrentFavoriteStatus: Bool {
+        favoriteStatusCookie == settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func contains(song: Song) -> Bool {
@@ -184,12 +185,11 @@ final class LibraryStore {
         if loadedCookie != cookie {
             clearRemoteContent()
             loadedCookie = cookie
-            if let snapshot: LibraryContentSnapshot = await api.pageContentCache.value(
+            let snapshot: LibraryContentSnapshot? = await api.pageContentCache.value(
                 for: LibraryContentSnapshot.cacheKey
-            ) {
-                restoreContent(snapshot)
-            }
+            )
             guard isCurrentRefresh(cookie) else { return }
+            if let snapshot { restoreContent(snapshot) }
         }
         phase = .loading
         errorMessage = nil
@@ -282,6 +282,8 @@ final class LibraryStore {
             }
 
             do {
+                let before = favoriteSongIDSet
+                let pending = Set(favoriteWrites.keys)
                 let loadedSongIDs = try await api.likedSongIDs(
                     userID: loadedProfile.id,
                     likedPlaylistID: likedPlaylistID
@@ -295,11 +297,16 @@ final class LibraryStore {
                 guard loadedSongIDs.isEmpty || !firstPage.songs.isEmpty else {
                     throw APIError.invalidResponse
                 }
-                favoriteSongIDs = loadedSongIDs
-                favoriteSongIDSet = Set(loadedSongIDs)
-                favoriteSongTotalCount = loadedSongIDs.count
-                favoriteSongs = firstPage.songs
-                favoriteSongsNextOffset = firstPage.nextOffset
+                // A request made during this fetch takes precedence over the older server page.
+                let edited = pending.union(favoriteWrites.keys).union(before.symmetricDifference(favoriteSongIDSet))
+                let additions = favoriteSongs.filter { edited.contains($0.id) }
+                favoriteSongIDs = additions.map(\.id) + loadedSongIDs.filter { !edited.contains($0) }
+                favoriteSongIDSet = Set(favoriteSongIDs)
+                favoriteSongTotalCount = favoriteSongIDs.count
+                favoriteSongs = additions + firstPage.songs.filter { !edited.contains($0.id) }
+                let retainedPageIDs = loadedSongIDs.prefix(firstPage.nextOffset).filter { !edited.contains($0) }
+                favoriteSongsNextOffset = additions.count + retainedPageIDs.count
+                favoriteStatusCookie = cookie
                 favoriteSongsLoadMoreError = nil
             } catch is CancellationError {
                 return
@@ -543,22 +550,55 @@ final class LibraryStore {
     }
 
     func toggle(song: Song) {
+        setSongLiked(song, isLiked: !contains(song: song))
+    }
+
+    func setSongLiked(_ song: Song, isLiked: Bool) {
         guard isLoggedIn else {
             errorMessage = APIError.notLoggedIn.localizedDescription
             return
         }
-
-        reportFavoriteError(from: setSongFavorite(song, desired: !contains(song: song)))
+        if let task = setSongFavorite(song, desired: isLiked) {
+            reportFavoriteError(from: task)
+        }
     }
 
-    private func setSongFavorite(_ song: Song, desired: Bool) -> Task<Void, Error> {
-        updateFavorite(
-            key: .song(song.id),
-            current: contains(song: song),
-            desired: desired,
-            setLocal: { self.setLocalSong(song, isLiked: $0) },
-            send: { try await self.api.setSongLiked(id: song.id, isLiked: $0) }
-        )
+    private func setSongFavorite(_ song: Song, desired: Bool) -> Task<Void, Error>? {
+        let wasLiked = contains(song: song)
+        if wasLiked != desired { setLocalSong(song, isLiked: desired) }
+        if let pending = favoriteWrites[song.id] {
+            pending.write.desired = desired
+            return pending.task
+        }
+        guard wasLiked != desired else { return nil }
+
+        let cookie = settings.cookie
+        let write = SongFavoriteWrite(desired: desired)
+        let task = Task<Void, Error> { @MainActor in
+            defer {
+                write.finish()
+                if favoriteWrites[song.id]?.write === write { favoriteWrites[song.id] = nil }
+            }
+            var confirmed = wasLiked
+            while settings.cookie == cookie, favoriteWrites[song.id]?.write === write, confirmed != write.desired {
+                try Task.checkCancellation()
+                let target = write.desired
+                do {
+                    try await api.setSongLiked(id: song.id, isLiked: target)
+                } catch {
+                    guard settings.cookie == cookie, favoriteWrites[song.id]?.write === write else { return }
+                    if write.desired == confirmed { return }
+                    setLocalSong(song, isLiked: confirmed)
+                    throw error
+                }
+                try Task.checkCancellation()
+                guard settings.cookie == cookie, favoriteWrites[song.id]?.write === write else { return }
+                confirmed = target
+                if confirmed && write.desired { playFavoriteFeedback() }
+            }
+        }
+        favoriteWrites[song.id] = (write, task)
+        return task
     }
 
     func toggle(playlist: Playlist) {
@@ -569,8 +609,8 @@ final class LibraryStore {
 
         let subscribed = contains(playlist: playlist)
         guard !subscribed || canUnsubscribe(playlist) else { return }
-        let task = updateFavorite(
-            key: .playlist(playlist.id),
+        let task = updatePlaylistFavorite(
+            id: playlist.id,
             current: subscribed,
             desired: !subscribed,
             setLocal: { desired in
@@ -599,44 +639,44 @@ final class LibraryStore {
         }
     }
 
-    // Keep one writer per item. Taps during a request update its desired state.
-    private func updateFavorite(
-        key: FavoriteKey,
+    // Keep one writer per playlist. Taps during a request update its desired state.
+    private func updatePlaylistFavorite(
+        id: Int,
         current: Bool,
         desired: Bool,
         setLocal: @escaping @MainActor (Bool) -> Void,
         send: @escaping @MainActor (Bool) async throws -> Void
     ) -> Task<Void, Error> {
         if current != desired { setLocal(desired) }
-        if let pending = pendingFavorites[key] {
-            pendingFavorites[key] = (desired, pending.task)
+        if let pending = pendingPlaylistFavorites[id] {
+            pendingPlaylistFavorites[id] = (desired, pending.task)
             return pending.task
         }
 
         let task = Task<Void, Error> { @MainActor in
             defer {
-                if !Task.isCancelled { pendingFavorites[key] = nil }
+                if !Task.isCancelled { pendingPlaylistFavorites[id] = nil }
             }
             var confirmed = current
             while true {
                 try Task.checkCancellation()
-                guard let target = pendingFavorites[key]?.desired, target != confirmed else { return }
+                guard let target = pendingPlaylistFavorites[id]?.desired, target != confirmed else { return }
                 do {
                     try await send(target)
                 } catch {
                     try Task.checkCancellation()
-                    if pendingFavorites[key]?.desired == confirmed { return }
+                    if pendingPlaylistFavorites[id]?.desired == confirmed { return }
                     setLocal(confirmed)
                     throw error
                 }
                 try Task.checkCancellation()
                 confirmed = target
-                if confirmed && pendingFavorites[key]?.desired == true {
+                if confirmed && pendingPlaylistFavorites[id]?.desired == true {
                     playFavoriteFeedback()
                 }
             }
         }
-        pendingFavorites[key] = (desired, task)
+        pendingPlaylistFavorites[id] = (desired, task)
         return task
     }
 
@@ -692,6 +732,18 @@ final class LibraryStore {
         }
     }
 
+    @ObservationIgnored var isSavingPlaylistOrder = false
+
+    var playlistOrderUserID: Int? {
+        guard isLoggedIn, loadedCookie == settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        return profile?.id
+    }
+
+    func applyPlaylistOrder(_ playlists: [Playlist]) async {
+        favoritePlaylists = playlists
+        await persistContent()
+    }
+
     func canDelete(_ playlist: Playlist) -> Bool {
         guard isLoggedIn, let userID = profile?.id else { return false }
         return playlist.creator?.userID == userID && playlist.id != likedPlaylistID
@@ -731,7 +783,7 @@ final class LibraryStore {
     func add(song: Song, to playlist: Playlist) async throws {
         guard isLoggedIn else { throw APIError.notLoggedIn }
         if playlist.id == likedPlaylistID {
-            try await setSongFavorite(song, desired: true).value
+            try await setSongFavorite(song, desired: true)?.value
             return
         }
         guard playlist.creator?.userID == profile?.id else {
@@ -757,8 +809,8 @@ final class LibraryStore {
     }
 
     private func clearRemoteContent() {
-        for pending in pendingFavorites.values { pending.task.cancel() }
-        pendingFavorites.removeAll()
+        for pending in pendingPlaylistFavorites.values { pending.task.cancel() }
+        pendingPlaylistFavorites.removeAll()
         lastSuccessfulRefresh = nil
         favoriteSongPageLoadTask?.cancel()
         favoriteSongPageLoadTask = nil
@@ -777,6 +829,12 @@ final class LibraryStore {
         likedPlaylistID = nil
         favoriteSongIDs = []
         favoriteSongIDSet = []
+        favoriteStatusCookie = nil
+        for pending in favoriteWrites.values {
+            pending.task.cancel()
+            pending.write.finish()
+        }
+        favoriteWrites.removeAll()
         favoriteSongTotalCount = 0
         favoriteSongsNextOffset = 0
         isLoadingMoreFavoriteSongs = false
@@ -844,6 +902,9 @@ final class LibraryStore {
         favoriteSongs = snapshot.favoriteSongs
         favoriteSongIDs = snapshot.favoriteSongIDs
         favoriteSongIDSet = Set(snapshot.favoriteSongIDs)
+        if snapshot.hasLoadedFavoriteSongs ?? !snapshot.favoriteSongIDs.isEmpty {
+            favoriteStatusCookie = loadedCookie
+        }
         favoriteSongTotalCount = snapshot.favoriteSongIDs.count
         favoriteSongsNextOffset = snapshot.favoriteSongsNextOffset
         favoritePlaylists = snapshot.favoritePlaylists
@@ -871,6 +932,7 @@ final class LibraryStore {
             accountDetail: accountDetail,
             favoriteSongs: favoriteSongs,
             favoriteSongIDs: favoriteSongIDs,
+            hasLoadedFavoriteSongs: hasCurrentFavoriteStatus,
             favoriteSongsNextOffset: favoriteSongsNextOffset,
             favoritePlaylists: favoritePlaylists,
             favoriteAlbums: favoriteAlbums,

@@ -13,6 +13,7 @@ final class LyricsService {
         let preference: LyricSourcePreference
         let usesAMLL: Bool
         let usesQQMusic: Bool
+        let customSource: CustomLyricsSource?
     }
 
     private let api: NeteaseAPI
@@ -38,8 +39,16 @@ final class LyricsService {
         for song: LyricsSongMetadata,
         onUpdate: @MainActor (ResolvedLyrics) -> Void
     ) async throws -> ResolvedLyrics {
+        if LocalMusicLibrary.identifiers.contains(song.id) {
+            let local = try? await LocalMusicLibrary.shared.localLyrics(for: song.id)
+            try Task.checkCancellation()
+            if let local {
+                onUpdate(local)
+                return local
+            }
+        }
         let preference = settings.lyricsSourcePreference
-        let usesAMLL = preference.usesSource(
+        let usesAMLL = song.id > 0 && preference.usesSource(
             .amll,
             enabledInAuto: settings.lyricsAMLLSourceEnabled
         )
@@ -51,8 +60,17 @@ final class LyricsService {
             song: song,
             preference: preference,
             usesAMLL: usesAMLL,
-            usesQQMusic: usesQQMusic
+            usesQQMusic: usesQQMusic,
+            customSource: preference == .custom ? settings.customLyrics.selected : nil
         )
+        if preference == .custom {
+            guard let source = cacheKey.customSource else { throw URLError(.badURL) }
+            if let cached = cache[cacheKey] { return cached }
+            let resolved = try await CustomLyricsClient.load(source, for: song)
+            store(resolved, for: cacheKey)
+            onUpdate(resolved)
+            return resolved
+        }
         var latest = cache[cacheKey]
         if let cached = latest {
             onUpdate(cached)
@@ -66,7 +84,7 @@ final class LyricsService {
         if preference == .automatic {
             // Load NetEase first so lyrics appear immediately instead of
             // waiting for the slower third-party lookups.
-            if let payload = try? await api.neteaseLyrics(id: song.id) {
+            if song.id > 0, let payload = try? await api.neteaseLyrics(id: song.id) {
                 sources.netease = payload
                 publish(
                     LyricSourceMerger.resolve(sources, preference: .netease),
@@ -113,7 +131,7 @@ final class LyricsService {
         } else {
             await withTaskGroup(of: FetchEvent?.self) { group in
                 group.addTask {
-                    guard let payload = try? await api.neteaseLyrics(id: song.id) else {
+                    guard song.id > 0, let payload = try? await api.neteaseLyrics(id: song.id) else {
                         return nil
                     }
                     return .netease(payload)
@@ -217,6 +235,8 @@ private extension LyricSourcePreference {
             source == .amll
         case .netease:
             source == .netease
+        case .custom:
+            false
         case .qqMusic:
             source == .qqMusic
         }
