@@ -5,7 +5,8 @@ struct ExploreView: View {
     @Environment(NeteaseAPI.self) private var api
     @Environment(AppSettings.self) private var settings
 
-    var showsNavigationTitle = true
+    let showsNavigationTitle: Bool
+    let navigationTitle: String
 
     @State private var category = "推荐歌单"
     @State private var playlists: [Playlist] = []
@@ -29,6 +30,14 @@ struct ExploreView: View {
 
     private var featuredPlaylists: [Playlist] {
         Array(playlists.prefix(featuredMetrics.featuredCount))
+    }
+
+    init(
+        showsNavigationTitle: Bool = true,
+        navigationTitle: String = L10n.string("ui.navigation.discover")
+    ) {
+        self.showsNavigationTitle = showsNavigationTitle
+        self.navigationTitle = navigationTitle
     }
 
     @ViewBuilder
