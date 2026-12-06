@@ -132,8 +132,12 @@ echo "========== Create unsigned IPA / 生成未签名 IPA =========="
 mkdir -p "$STAGING/Payload"
 ditto --norsrc "$APP_PATH" "$STAGING/Payload/$APP_NAME.app"
 ditto -c -k --norsrc --keepParent "$STAGING/Payload" "$IPA_PATH"
-# Copy the compressed entries directly so both variants use the same iOS build.
-zip -qd "$IPA_PATH" "Payload/$APP_NAME.app/Watch/*" --out "$NO_WATCH_IPA_PATH"
+if [[ -d "$APP_PATH/Watch" ]]; then
+  # Copy the compressed entries directly so both variants use the same iOS build.
+  zip -qd "$IPA_PATH" "Payload/$APP_NAME.app/Watch/*" --out "$NO_WATCH_IPA_PATH"
+else
+  cp -p "$IPA_PATH" "$NO_WATCH_IPA_PATH"
+fi
 
 for ipa in "$IPA_PATH" "$NO_WATCH_IPA_PATH"; do
   unzip -tq "$ipa"
