@@ -40,8 +40,6 @@ struct GeneralSettingsView: View {
                     }
                 }
 
-                Toggle("ui.settings.general.collection_track_artwork", isOn: $settings.showsCollectionTrackArtwork)
-
                 Toggle(
                     "ui.settings.general.compact_home_actions",
                     isOn: $settings.compactHomeQuickActions
@@ -50,32 +48,6 @@ struct GeneralSettingsView: View {
                 Text("ui.settings.general.appearance.section")
             } footer: {
                 Text("ui.settings.general.appearance.footer")
-            }
-
-            Section {
-                Toggle(
-                    "ui.settings.general.restore_last_page",
-                    isOn: $settings.restoresLastSelectedTab
-                )
-
-                Picker("ui.settings.general.default_launch_page", selection: $settings.defaultLaunchTab) {
-                    ForEach(settings.visibleTabs) { tab in
-                        Label(
-                            tab.settingsTitle,
-                            systemImage: tab.systemImage
-                        )
-                            .tag(tab)
-                    }
-                }
-                .disabled(settings.restoresLastSelectedTab)
-            } header: {
-                Text("ui.settings.general.launch_navigation.section")
-            } footer: {
-                if settings.restoresLastSelectedTab {
-                    Text("ui.settings.general.launch_navigation.restore.footer")
-                } else {
-                    Text("ui.settings.general.launch_navigation.default.footer")
-                }
             }
 
             Section {
@@ -91,10 +63,6 @@ struct GeneralSettingsView: View {
                 )
             }
 
-            Section("ui.navigation.search") {
-                Toggle("ui.settings.general.search_suggestions", isOn: $settings.searchSuggestionsEnabled)
-            }
-
             Section {
                 Toggle(
                     "ui.settings.general.cache_page_content",
@@ -104,32 +72,11 @@ struct GeneralSettingsView: View {
                 Text("ui.settings.general.cache_page_content.footer")
             }
 
-            if !settings.embeddedLibraryPages.isEmpty {
-                Section {
-                    Toggle(
-                        "ui.settings.general.library.restore_last_page",
-                        isOn: $settings.restoresLastLibraryPage
-                    )
-
-                    Picker(
-                        "ui.settings.general.library.default_page",
-                        selection: $settings.defaultLibraryPage
-                    ) {
-                        ForEach(settings.embeddedLibraryPages) { page in
-                            Label(page.title, systemImage: page.systemImage)
-                                .tag(page)
-                        }
-                    }
-                    .disabled(settings.restoresLastLibraryPage)
-                } header: {
-                    Text("ui.navigation.library")
-                } footer: {
-                    if settings.restoresLastLibraryPage {
-                        Text("ui.settings.general.library.restore.footer")
-                    } else {
-                        Text("ui.settings.general.library.default.footer")
-                    }
-                }
+            Section("ui.navigation.library") {
+                Toggle(
+                    "ui.settings.general.library.restore_last_page",
+                    isOn: $settings.restoresLastLibraryPage
+                )
             }
         }
         .navigationTitle("ui.settings.catalog.general.title")

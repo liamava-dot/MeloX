@@ -63,6 +63,16 @@ struct PlaybackSettingsView: View {
                             : L10n.string("ui.common.off")
                     )
                 }
+                Toggle(
+                    "ui.settings.background_mix.always.title",
+                    isOn: Binding(
+                        get: { settings.alwaysMixesWithOtherApps },
+                        set: { isEnabled in
+                            settings.alwaysMixesWithOtherApps = isEnabled
+                            player.applyBackgroundAudioMixPolicy()
+                        }
+                    )
+                )
             } header: {
                 Text("ui.settings.playback.section.audio_processing")
             } footer: {
@@ -80,11 +90,6 @@ struct PlaybackSettingsView: View {
                 )
 
                 Toggle(
-                    "ui.settings.playback.remember_page",
-                    isOn: $settings.rememberNowPlayingPage
-                )
-
-                Toggle(
                     "ui.settings.playback.previous_restarts",
                     isOn: $settings.previousRestartsCurrentSong
                 )
@@ -95,9 +100,20 @@ struct PlaybackSettingsView: View {
                     "ui.settings.playback.behavior.footer"
                 )
             }
+            Section {
+                Toggle("ui.settings.system_favorite.enabled", isOn: $settings.systemFavoriteCommandEnabled)
+                if #available(iOS 26.0, *) {
+                    Toggle("ui.settings.lock_screen_artwork.enabled", isOn: $settings.lockScreenFullScreenArtworkEnabled)
+                }
+            } header: {
+                Text("ui.settings.personal.system_playback")
+            }
         }
         .navigationTitle("ui.settings.playback.title")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: settings.lockScreenFullScreenArtworkEnabled) {
+            player.applyLockScreenArtworkPreference()
+        }
         .onChange(of: settings.playerVolumeControlMode) {
             player.applyVolumeControlMode()
         }

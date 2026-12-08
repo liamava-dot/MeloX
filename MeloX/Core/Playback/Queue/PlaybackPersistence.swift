@@ -15,8 +15,13 @@ struct PlaybackSnapshot: Codable {
     let autoMixEnabled: Bool?
     let queueModeIndicator: String?
 
-    func removingLegacyPluginTracks() -> PlaybackSnapshot {
-        let retained = queue.indices.filter { !queue[$0].isLegacyPluginTrack }
+    func removingUnsupportedTracks() -> PlaybackSnapshot {
+        // This range was reserved for imported files in older iOS builds.
+        let localTrackIDs = Int.min / 2 ..< Int.min / 4
+        let retained = queue.indices.filter {
+            let track = queue[$0]
+            return !track.isLegacyPluginTrack && !localTrackIDs.contains(track.id)
+        }
         guard retained.count != queue.count else { return self }
 
         let restoredIndex = retained.firstIndex(where: { $0 >= currentIndex })
@@ -58,7 +63,7 @@ final class PlaybackPersistence {
         guard let data = defaults.data(forKey: Key.snapshot),
               let snapshot = try? JSONDecoder().decode(PlaybackSnapshot.self, from: data)
         else { return nil }
-        let cleaned = snapshot.removingLegacyPluginTracks()
+        let cleaned = snapshot.removingUnsupportedTracks()
         if cleaned.queue.count != snapshot.queue.count {
             save(cleaned)
         }

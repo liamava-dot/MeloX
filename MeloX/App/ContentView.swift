@@ -21,7 +21,6 @@ private struct HeartModeLaunchReadiness: Equatable {
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var appColorScheme
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(PlayerStore.self) private var player
     @Environment(AppSettings.self) private var settings
@@ -31,11 +30,9 @@ struct ContentView: View {
 
     @State private var selectedTab: AppTab
     @State private var search = SearchTabState()
-    @State private var navigationPaths = Dictionary(
-        uniqueKeysWithValues: AppTab.allCases.map {
-            ($0, NavigationPath())
-        }
-    )
+    private static let primaryTabs: [AppTab] = [.home, .explore, .library, .search]
+
+    @State private var navigationPaths: [AppTab: NavigationPath] = [:]
     @State private var pendingDeepLink: MusicDeepLink?
     @State private var presentedSheet: ContentSheet?
     @State private var playerPresentation: PlayerPresentation?
@@ -143,33 +140,6 @@ struct ContentView: View {
             .task(id: settings.cookie) {
                 await library.refresh()
             }
-            .onAppear {
-                guard usesTabletNavigation,
-                      settings.restoresLastSelectedTab,
-                      navigationTabs.contains(settings.lastSelectedTab) else { return }
-                selectedTab = settings.lastSelectedTab
-            }
-            .onChange(of: selectedTab) { _, tab in
-                settings.lastSelectedTab = tab
-            }
-            .onChange(of: navigationTabs) { _, tabs in
-                guard !tabs.contains(selectedTab) else { return }
-                if settings.homeTabs.contains(selectedTab),
-                   tabs.contains(.home) {
-                    selectedTab = .home
-                } else if let page = selectedTab.libraryPage,
-                          settings.embeddedLibraryPages.contains(page), tabs.contains(.library) {
-                    settings.lastLibraryPage = page
-                    selectedTab = .library
-                } else {
-                    selectedTab = settings.fallbackNavigationTab
-                }
-            }
-            .onChange(of: scenePhase) { _, phase in
-                player.refreshLyricsNotification()
-                guard phase == .active else { return }
-                player.refreshLyricsLiveActivity()
-            }
             .alert(
                 "ui.error.playback.title",
                 isPresented: Binding(
@@ -241,8 +211,6 @@ struct ContentView: View {
         let song = player.currentSong
         let lyricSong = song?.isPodcastProgram == true ? nil : song
         await lyrics.load(for: lyricSong)
-        guard !Task.isCancelled else { return }
-        player.setNowPlayingLyrics(lyrics.lyrics, for: lyricSong?.id)
     }
 
     private func startHeartModeOnLaunchIfNeeded() async {
@@ -323,27 +291,6 @@ struct ContentView: View {
             && horizontalSizeClass == .regular
     }
 
-    private var sidebarHomeTabs: [AppTab] {
-        let otherTabs = Set(settings.visibleTabs + sidebarLibraryTabs)
-        return settings.homeTabs.filter { $0 != .music && $0 != .recommended && !otherTabs.contains($0) }
-    }
-
-    private var sidebarLibraryTabs: [AppTab] {
-        let primaryTabs = Set(settings.visibleTabs)
-        return settings.embeddedLibraryPages.map { AppTab(libraryPage: $0) }.filter { !primaryTabs.contains($0) }
-    }
-
-    private var navigationTabs: [AppTab] {
-        settings.visibleTabs.filter { $0 != .music }
-            + (usesTabletNavigation ? sidebarHomeTabs + sidebarLibraryTabs : [])
-    }
-
-    private var displayedPrimaryTabs: [AppTab] {
-        let visibleTabs = settings.visibleTabs.filter { $0 != .music }
-        guard usesTabletNavigation, visibleTabs.contains(.search) else { return visibleTabs }
-        return [.search] + visibleTabs.filter { $0 != .search }
-    }
-
     private var tabs: some View {
         TabView(selection: Binding(
             get: { selectedTab },
@@ -355,7 +302,7 @@ struct ContentView: View {
                 selectedTab = tab
             }
         )) {
-            ForEach(displayedPrimaryTabs) { tab in
+            ForEach(Self.primaryTabs) { tab in
                 Tab(
                     tab.title,
                     systemImage: tab.systemImage,
@@ -363,34 +310,6 @@ struct ContentView: View {
                     role: tab == .search && !usesTabletNavigation ? .search : nil
                 ) {
                     tabNavigationStack(for: tab)
-                }
-            }
-
-            if usesTabletNavigation {
-                if !sidebarHomeTabs.isEmpty {
-                    TabSection("ui.navigation.home") {
-                        ForEach(sidebarHomeTabs) { tab in
-                            Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-                                tabNavigationStack(for: tab)
-                            }
-                        }
-                    }
-                    .tabPlacement(.sidebarOnly)
-                }
-
-                if !sidebarLibraryTabs.isEmpty {
-                    TabSection("ui.navigation.library") {
-                        ForEach(sidebarLibraryTabs) { tab in
-                            Tab(
-                                tab.libraryPage?.title ?? tab.title,
-                                systemImage: tab.systemImage,
-                                value: tab
-                            ) {
-                                tabNavigationStack(for: tab)
-                            }
-                        }
-                    }
-                    .tabPlacement(.sidebarOnly)
                 }
             }
         }
@@ -476,15 +395,6 @@ struct ContentView: View {
         switch tab {
         case .home:
             HomeView()
-        case .recommended:
-            HomeRecommendedView()
-                .navigationTitle("ui.navigation.recommended")
-                .navigationBarTitleDisplayMode(.large)
-        case .music:
-            MusicReleasesView()
-                .navigationTitle("ui.navigation.music")
-        case .podcasts:
-            PodcastHomeView()
         case .explore:
             ExploreView()
         case .library:
@@ -492,18 +402,8 @@ struct ContentView: View {
         case .search:
             SearchView(search: search)
                 .modifier(SearchTabConfiguration(search: search))
-        case .librarySongs,
-             .libraryPlaylists,
-             .libraryAlbums,
-             .libraryArtists,
-             .libraryPodcasts,
-             .libraryDownloads,
-             .libraryLocalMusic,
-             .libraryCloud,
-             .libraryHistory:
-            if let page = tab.libraryPage {
-                LibraryView(fixedPage: page)
-            }
+        default:
+            EmptyView()
         }
     }
 

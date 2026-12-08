@@ -17,43 +17,8 @@ final class AppSettings {
     static let defaultAlwaysMixesWithOtherApps = false
     static let defaultStartsHeartModeOnLaunch = false
     static let defaultRecognizesClipboardLinksOnLaunch = false
-    static let defaultSystemNowPlayingLyricsEnabled = true
     static let defaultSystemFavoriteCommandEnabled = true
     static let defaultLockScreenFullScreenArtworkEnabled = false
-    static var defaultSystemNowPlayingLyricsTitleFormat: String {
-        L10n.string("ui.lyrics.format.token.lyrics")
-    }
-    static var defaultSystemNowPlayingLyricsSubtitleFormat: String {
-        L10n.format(
-            "ui.lyrics.format.default.title_artist",
-            L10n.string("ui.lyrics.format.token.title"),
-            L10n.string("ui.lyrics.format.token.artist")
-        )
-    }
-    static let defaultLyricsLiveActivityEnabled = false
-    static var defaultLyricsLiveActivityTitleFormat: String {
-        L10n.string("ui.lyrics.format.token.lyrics")
-    }
-    static var defaultLyricsLiveActivitySubtitleFormat: String {
-        L10n.format(
-            "ui.lyrics.format.default.title_artist",
-            L10n.string("ui.lyrics.format.token.title"),
-            L10n.string("ui.lyrics.format.token.artist")
-        )
-    }
-    static var defaultLyricsLiveActivityCompactFormat: String {
-        L10n.string("ui.lyrics.format.token.lyrics")
-    }
-    static let defaultLyricsLiveActivityShowsArtwork = true
-    static let defaultLyricsLiveActivityShowsNextLyric = true
-    static let defaultLyricsLiveActivityShowsProgress = true
-    static let defaultLyricsLiveActivityScrollsCompactText = true
-    static let defaultLyricsLiveActivityCompactTextSize:
-        LyricsLiveActivityCompactTextSize = .standard
-    static let defaultLyricsLiveActivityScrollSpeed = 52.0
-    static let lyricsLiveActivityScrollSpeedRange = 8.0...80.0
-    static let defaultLyricsLiveActivityScrollPause = 1.0
-    static let lyricsLiveActivityScrollPauseRange = 0.0...3.0
     static let automaticCachePlaybackThresholdOptions = [3, 5, 10, 20]
     static let defaultAppleMusicLyricsInterfaceAutoHideDelay = 5.0
     static let appleMusicLyricsInterfaceAutoHideDelayRange = 3.0...15.0
@@ -124,42 +89,8 @@ final class AppSettings {
         static let quality = "musicQuality"
         static let cellularQuality = "cellularMusicQuality"
         static let playerVolumeControlMode = "playerVolumeControlMode"
-        static let systemNowPlayingLyricsEnabled =
-            "systemNowPlayingLyricsEnabled"
-        static let systemNowPlayingLyricsTitleFormat =
-            "systemNowPlayingLyricsTitleFormat"
-        static let systemNowPlayingLyricsSubtitleFormat =
-            "systemNowPlayingLyricsSubtitleFormat"
-        static let lyricsLiveActivityEnabled =
-            "lyricsLiveActivityEnabled"
-        static let lyricsLiveActivityTitleFormat =
-            "lyricsLiveActivityTitleFormat"
-        static let lyricsLiveActivitySubtitleFormat =
-            "lyricsLiveActivitySubtitleFormat"
-        static let lyricsLiveActivityCompactFormat =
-            "lyricsLiveActivityCompactFormat"
-        static let lyricsLiveActivityShowsArtwork =
-            "lyricsLiveActivityShowsArtwork"
-        static let lyricsLiveActivityShowsNextLyric =
-            "lyricsLiveActivityShowsNextLyric"
-        static let lyricsLiveActivityShowsProgress =
-            "lyricsLiveActivityShowsProgress"
-        static let lyricsLiveActivityScrollsCompactText =
-            "lyricsLiveActivityScrollsCompactText"
-        static let lyricsLiveActivityCompactTextSize =
-            "lyricsLiveActivityCompactTextSize"
-        static let lyricsLiveActivityScrollSpeed =
-            "lyricsLiveActivityScrollSpeed"
-        static let lyricsLiveActivityScrollPause =
-            "lyricsLiveActivityScrollPause"
         static let appLanguage = AppLanguage.storageKey
-        static let showsCollectionTrackArtwork = "showsCollectionTrackArtwork"
-        static let searchSuggestionsEnabled = "searchSuggestionsEnabled"
         static let appearance = "appAppearance"
-        static let defaultLaunchTab = "defaultLaunchTab"
-        static let restoresLastSelectedTab = "restoresLastSelectedTab"
-        static let lastSelectedTab = "lastSelectedTab"
-        static let defaultLibraryPage = "defaultLibraryPage"
         static let restoresLastLibraryPage = "restoresLastLibraryPage"
         static let lastLibraryPage = "lastLibraryPage"
         static let area = "musicArea"
@@ -336,140 +267,8 @@ final class AppSettings {
         }
     }
 
-    var systemNowPlayingLyricsEnabled: Bool {
-        didSet {
-            defaults.set(
-                systemNowPlayingLyricsEnabled,
-                forKey: Key.systemNowPlayingLyricsEnabled
-            )
-        }
-    }
-
-    var systemNowPlayingLyricsTitleFormat: String {
-        didSet {
-            defaults.set(
-                systemNowPlayingLyricsTitleFormat,
-                forKey: Key.systemNowPlayingLyricsTitleFormat
-            )
-        }
-    }
-
-    var systemNowPlayingLyricsSubtitleFormat: String {
-        didSet {
-            defaults.set(
-                systemNowPlayingLyricsSubtitleFormat,
-                forKey: Key.systemNowPlayingLyricsSubtitleFormat
-            )
-        }
-    }
-
-    var lyricsLiveActivityEnabled: Bool {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityEnabled,
-                forKey: Key.lyricsLiveActivityEnabled
-            )
-        }
-    }
-
-    var lyricsLiveActivityTitleFormat: String {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityTitleFormat,
-                forKey: Key.lyricsLiveActivityTitleFormat
-            )
-        }
-    }
-
-    var lyricsLiveActivitySubtitleFormat: String {
-        didSet {
-            defaults.set(
-                lyricsLiveActivitySubtitleFormat,
-                forKey: Key.lyricsLiveActivitySubtitleFormat
-            )
-        }
-    }
-
-    var lyricsLiveActivityCompactFormat: String {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityCompactFormat,
-                forKey: Key.lyricsLiveActivityCompactFormat
-            )
-        }
-    }
-
-    var lyricsLiveActivityShowsArtwork: Bool {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityShowsArtwork,
-                forKey: Key.lyricsLiveActivityShowsArtwork
-            )
-        }
-    }
-
-    var lyricsLiveActivityShowsNextLyric: Bool {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityShowsNextLyric,
-                forKey: Key.lyricsLiveActivityShowsNextLyric
-            )
-        }
-    }
-
-    var lyricsLiveActivityShowsProgress: Bool {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityShowsProgress,
-                forKey: Key.lyricsLiveActivityShowsProgress
-            )
-        }
-    }
-
-    var lyricsLiveActivityScrollsCompactText: Bool {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityScrollsCompactText,
-                forKey: Key.lyricsLiveActivityScrollsCompactText
-            )
-        }
-    }
-
-    var lyricsLiveActivityCompactTextSize:
-        LyricsLiveActivityCompactTextSize {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityCompactTextSize.rawValue,
-                forKey: Key.lyricsLiveActivityCompactTextSize
-            )
-        }
-    }
-
-    var lyricsLiveActivityScrollSpeed: Double {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityScrollSpeed,
-                forKey: Key.lyricsLiveActivityScrollSpeed
-            )
-        }
-    }
-
-    var lyricsLiveActivityScrollPause: Double {
-        didSet {
-            defaults.set(
-                lyricsLiveActivityScrollPause,
-                forKey: Key.lyricsLiveActivityScrollPause
-            )
-        }
-    }
-
-    var showsCollectionTrackArtwork: Bool {
-        didSet { defaults.set(showsCollectionTrackArtwork, forKey: Key.showsCollectionTrackArtwork) }
-    }
-
-    var searchSuggestionsEnabled: Bool {
-        didSet { defaults.set(searchSuggestionsEnabled, forKey: Key.searchSuggestionsEnabled) }
-    }
+    let showsCollectionTrackArtwork = true
+    let searchSuggestionsEnabled = true
 
     private(set) var appLanguage: AppLanguage
 
@@ -478,36 +277,6 @@ final class AppSettings {
             defaults.set(
                 appearance.rawValue,
                 forKey: Key.appearance
-            )
-        }
-    }
-
-    var defaultLaunchTab: AppTab {
-        didSet {
-            defaults.set(defaultLaunchTab.rawValue, forKey: Key.defaultLaunchTab)
-        }
-    }
-
-    var restoresLastSelectedTab: Bool {
-        didSet {
-            defaults.set(
-                restoresLastSelectedTab,
-                forKey: Key.restoresLastSelectedTab
-            )
-        }
-    }
-
-    var lastSelectedTab: AppTab {
-        didSet {
-            defaults.set(lastSelectedTab.rawValue, forKey: Key.lastSelectedTab)
-        }
-    }
-
-    var defaultLibraryPage: LibraryPage {
-        didSet {
-            defaults.set(
-                defaultLibraryPage.rawValue,
-                forKey: Key.defaultLibraryPage
             )
         }
     }
@@ -527,49 +296,6 @@ final class AppSettings {
         }
     }
 
-    let navigationLayout: NavigationTabLayout
-
-    var embeddedLibraryPages: [LibraryPage] {
-        navigationLayout[.library].visibleItems.filter(isNavigationTabEnabled).compactMap(\.libraryPage)
-    }
-
-    var homeTabs: [AppTab] {
-        navigationLayout[.home].visibleItems.filter(isNavigationTabEnabled)
-    }
-
-    var visibleTabs: [AppTab] {
-        navigationLayout[.tabBar].visibleItems.filter(isNavigationTabEnabled) + [.search]
-    }
-
-    var launchTab: AppTab {
-        let requestedTab =
-            restoresLastSelectedTab ? lastSelectedTab : defaultLaunchTab
-        return normalizedNavigationTab(for: requestedTab)
-    }
-
-    var initialLibraryPage: LibraryPage {
-        let requestedPage =
-            restoresLastLibraryPage ? lastLibraryPage : defaultLibraryPage
-        return embeddedLibraryPages.contains(requestedPage)
-            ? requestedPage
-            : embeddedLibraryPages.first ?? .songs
-    }
-
-    var fallbackNavigationTab: AppTab {
-        if visibleTabs.contains(.home) {
-            return .home
-        }
-        if visibleTabs.contains(.library) {
-            return .library
-        }
-        return visibleTabs.first ?? .search
-    }
-
-    func setTab(_ tab: AppTab, visible: Bool, in placement: AppPagePlacement) {
-        navigationLayout.setTab(tab, visible: visible, in: placement)
-        normalizeNavigationSelections()
-    }
-
     func isContentFeatureEnabled(_ feature: ContentFeature) -> Bool {
         contentFeatures.isEnabled(feature)
     }
@@ -579,17 +305,11 @@ final class AppSettings {
         isEnabled: Bool
     ) {
         contentFeatures.setEnabled(isEnabled, for: feature)
-        normalizeNavigationSelections()
     }
 
     func isNavigationTabEnabled(_ tab: AppTab) -> Bool {
         guard let feature = tab.requiredContentFeature else { return true }
         return isContentFeatureEnabled(feature)
-    }
-
-    func resetTabLayout() {
-        navigationLayout.reset()
-        normalizeNavigationSelections()
     }
 
     var musicArea: String {
@@ -1211,7 +931,6 @@ final class AppSettings {
     let textPV: TextPVPreferences
     let equalizer: AudioEqualizerPreferences
     let autoMix: AutoMixPreferences
-    let lyricsNotifications: LyricsNotificationPreferences
     let contentFeatures: ContentFeaturePreferences
 
     @ObservationIgnored
@@ -1225,9 +944,6 @@ final class AppSettings {
         textPV = TextPVPreferences(defaults: defaults)
         equalizer = AudioEqualizerPreferences(defaults: defaults)
         autoMix = AutoMixPreferences(defaults: defaults)
-        lyricsNotifications = LyricsNotificationPreferences(
-            defaults: defaults
-        )
         contentFeatures = ContentFeaturePreferences(defaults: defaults)
         hasCompletedOnboarding = defaults.bool(
             forKey: Key.hasCompletedOnboarding
@@ -1236,8 +952,6 @@ final class AppSettings {
             rawValue: defaults.string(forKey: Key.appLanguage) ?? ""
         ) ?? .system
         appLanguage = storedAppLanguage
-        showsCollectionTrackArtwork = defaults.object(forKey: Key.showsCollectionTrackArtwork) as? Bool ?? true
-        searchSuggestionsEnabled = defaults.object(forKey: Key.searchSuggestionsEnabled) as? Bool ?? true
         L10n.activate(storedAppLanguage)
         cookie = defaults.string(forKey: Key.cookie) ?? ""
         quality = MusicQuality(rawValue: defaults.string(forKey: Key.quality) ?? "") ?? .high
@@ -1252,81 +966,15 @@ final class AppSettings {
         lockScreenFullScreenArtworkEnabled = defaults.object(
             forKey: Key.lockScreenFullScreenArtworkEnabled
         ) as? Bool ?? Self.defaultLockScreenFullScreenArtworkEnabled
-        systemNowPlayingLyricsEnabled = defaults.object(
-            forKey: Key.systemNowPlayingLyricsEnabled
-        ) as? Bool
-            ?? defaults.object(
-                forKey: "dynamicIslandLyricsEnabled"
-            ) as? Bool
-            ?? Self.defaultSystemNowPlayingLyricsEnabled
-        systemNowPlayingLyricsTitleFormat = defaults.string(
-            forKey: Key.systemNowPlayingLyricsTitleFormat
-        )
-            ?? defaults.string(forKey: "dynamicIslandLyricsTitleFormat")
-            ?? Self.defaultSystemNowPlayingLyricsTitleFormat
-        systemNowPlayingLyricsSubtitleFormat = defaults.string(
-            forKey: Key.systemNowPlayingLyricsSubtitleFormat
-        )
-            ?? defaults.string(forKey: "dynamicIslandLyricsSubtitleFormat")
-            ?? Self.defaultSystemNowPlayingLyricsSubtitleFormat
-        lyricsLiveActivityEnabled = defaults.object(
-            forKey: Key.lyricsLiveActivityEnabled
-        ) as? Bool ?? Self.defaultLyricsLiveActivityEnabled
-        lyricsLiveActivityTitleFormat = defaults.string(
-            forKey: Key.lyricsLiveActivityTitleFormat
-        ) ?? Self.defaultLyricsLiveActivityTitleFormat
-        lyricsLiveActivitySubtitleFormat = defaults.string(
-            forKey: Key.lyricsLiveActivitySubtitleFormat
-        ) ?? Self.defaultLyricsLiveActivitySubtitleFormat
-        lyricsLiveActivityCompactFormat = defaults.string(
-            forKey: Key.lyricsLiveActivityCompactFormat
-        ) ?? Self.defaultLyricsLiveActivityCompactFormat
-        lyricsLiveActivityShowsArtwork = defaults.object(
-            forKey: Key.lyricsLiveActivityShowsArtwork
-        ) as? Bool ?? Self.defaultLyricsLiveActivityShowsArtwork
-        lyricsLiveActivityShowsNextLyric = defaults.object(
-            forKey: Key.lyricsLiveActivityShowsNextLyric
-        ) as? Bool ?? Self.defaultLyricsLiveActivityShowsNextLyric
-        lyricsLiveActivityShowsProgress = defaults.object(
-            forKey: Key.lyricsLiveActivityShowsProgress
-        ) as? Bool ?? Self.defaultLyricsLiveActivityShowsProgress
-        lyricsLiveActivityScrollsCompactText = defaults.object(
-            forKey: Key.lyricsLiveActivityScrollsCompactText
-        ) as? Bool ?? Self.defaultLyricsLiveActivityScrollsCompactText
-        lyricsLiveActivityCompactTextSize =
-            LyricsLiveActivityCompactTextSize(
-                rawValue: defaults.string(
-                    forKey: Key.lyricsLiveActivityCompactTextSize
-                ) ?? ""
-            ) ?? Self.defaultLyricsLiveActivityCompactTextSize
-        lyricsLiveActivityScrollSpeed = defaults.object(
-            forKey: Key.lyricsLiveActivityScrollSpeed
-        ) as? Double ?? Self.defaultLyricsLiveActivityScrollSpeed
-        lyricsLiveActivityScrollPause = defaults.object(
-            forKey: Key.lyricsLiveActivityScrollPause
-        ) as? Double ?? Self.defaultLyricsLiveActivityScrollPause
         appearance = AppAppearance(
             rawValue: defaults.string(forKey: Key.appearance) ?? ""
         ) ?? .system
-        defaultLaunchTab = AppTab(
-            rawValue: defaults.string(forKey: Key.defaultLaunchTab) ?? ""
-        ) ?? .home
-        restoresLastSelectedTab = defaults.object(
-            forKey: Key.restoresLastSelectedTab
-        ) as? Bool ?? false
-        lastSelectedTab = AppTab(
-            rawValue: defaults.string(forKey: Key.lastSelectedTab) ?? ""
-        ) ?? .home
-        defaultLibraryPage = LibraryPage(
-            rawValue: defaults.string(forKey: Key.defaultLibraryPage) ?? ""
-        ) ?? .songs
         restoresLastLibraryPage = defaults.object(
             forKey: Key.restoresLastLibraryPage
         ) as? Bool ?? false
         lastLibraryPage = LibraryPage(
             rawValue: defaults.string(forKey: Key.lastLibraryPage) ?? ""
         ) ?? .songs
-        navigationLayout = NavigationTabLayout(defaults: defaults)
         musicArea = defaults.string(forKey: Key.area) ?? "ALL"
         showPlayCount = defaults.object(forKey: Key.showPlayCount) as? Bool ?? true
         playerBackgroundStyle = PlayerBackgroundStyle(
@@ -1733,7 +1381,6 @@ final class AppSettings {
         automaticCacheQuality = MusicQuality(
             rawValue: defaults.string(forKey: Key.automaticCacheQuality) ?? ""
         ) ?? .high
-        normalizeNavigationSelections()
     }
 
     func setAppLanguage(_ language: AppLanguage) {
@@ -1741,42 +1388,6 @@ final class AppSettings {
         L10n.activate(language)
         defaults.set(language.rawValue, forKey: Key.appLanguage)
         appLanguage = language
-    }
-
-    private func normalizeNavigationSelections() {
-        defaultLaunchTab = normalizedNavigationTab(
-            for: defaultLaunchTab
-        )
-        let embeddedPages = embeddedLibraryPages
-        // Regular-width iPad navigation also has selectable sidebar-only pages.
-        if !homeTabs.contains(lastSelectedTab) && !embeddedPages.contains(where: { AppTab(libraryPage: $0) == lastSelectedTab }) {
-            lastSelectedTab = normalizedNavigationTab(for: lastSelectedTab)
-        }
-        if let firstEmbeddedPage = embeddedPages.first {
-            if !embeddedPages.contains(defaultLibraryPage) {
-                defaultLibraryPage = firstEmbeddedPage
-            }
-            if !embeddedPages.contains(lastLibraryPage) {
-                lastLibraryPage = firstEmbeddedPage
-            }
-        }
-    }
-
-    private func normalizedNavigationTab(
-        for requestedTab: AppTab
-    ) -> AppTab {
-        if visibleTabs.contains(requestedTab) {
-            return requestedTab
-        }
-        if homeTabs.contains(requestedTab),
-           visibleTabs.contains(.home) {
-            return .home
-        }
-        if let page = requestedTab.libraryPage, embeddedLibraryPages.contains(page),
-           visibleTabs.contains(.library) {
-            return .library
-        }
-        return fallbackNavigationTab
     }
 
     func clearAccount() {
@@ -1794,34 +1405,6 @@ final class AppSettings {
         quality = .high
         cellularQuality = .high
         playerVolumeControlMode = Self.defaultPlayerVolumeControlMode
-        systemNowPlayingLyricsEnabled =
-            Self.defaultSystemNowPlayingLyricsEnabled
-        systemNowPlayingLyricsTitleFormat =
-            Self.defaultSystemNowPlayingLyricsTitleFormat
-        systemNowPlayingLyricsSubtitleFormat =
-            Self.defaultSystemNowPlayingLyricsSubtitleFormat
-        lyricsLiveActivityEnabled =
-            Self.defaultLyricsLiveActivityEnabled
-        lyricsLiveActivityTitleFormat =
-            Self.defaultLyricsLiveActivityTitleFormat
-        lyricsLiveActivitySubtitleFormat =
-            Self.defaultLyricsLiveActivitySubtitleFormat
-        lyricsLiveActivityCompactFormat =
-            Self.defaultLyricsLiveActivityCompactFormat
-        lyricsLiveActivityShowsArtwork =
-            Self.defaultLyricsLiveActivityShowsArtwork
-        lyricsLiveActivityShowsNextLyric =
-            Self.defaultLyricsLiveActivityShowsNextLyric
-        lyricsLiveActivityShowsProgress =
-            Self.defaultLyricsLiveActivityShowsProgress
-        lyricsLiveActivityScrollsCompactText =
-            Self.defaultLyricsLiveActivityScrollsCompactText
-        lyricsLiveActivityCompactTextSize =
-            Self.defaultLyricsLiveActivityCompactTextSize
-        lyricsLiveActivityScrollSpeed =
-            Self.defaultLyricsLiveActivityScrollSpeed
-        lyricsLiveActivityScrollPause =
-            Self.defaultLyricsLiveActivityScrollPause
         equalizer.reset()
         autoMix.reset()
         playerBackgroundStyle =
@@ -1920,7 +1503,6 @@ final class AppSettings {
         lyricsAdvanceTimeAppliesToWordByWord = false
         lyricsRefreshRate = .defaultValue
         textPV.reset()
-        lyricsNotifications.reset()
         playerScreenAwakeMode = .lyrics
         rememberNowPlayingPage = false
         rememberedNowPlayingPage = "artwork"

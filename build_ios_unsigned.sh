@@ -54,12 +54,10 @@ case "$BUILD_VARIANT" in
 
     PROJECT="$TEMPORARY_PROJECT"
     EXPECTED_APP_BUNDLE_ID="moye.MeloX"
-    EXPECTED_WIDGET_BUNDLE_ID="moye.MeloX.LyricsWidget"
     ;;
   testflight)
     # TestFlight 使用项目当前的 App Store Connect 身份。
     EXPECTED_APP_BUNDLE_ID="azki.moye.MeloX"
-    EXPECTED_WIDGET_BUNDLE_ID="azki.moye.MeloX.LyricsWidget"
     ;;
   *)
     echo "Unknown MELOX_BUILD_BUNDLE_VARIANT / 未知构建变体：${BUILD_VARIANT}"
@@ -98,7 +96,11 @@ if [[ ! -f "$APP_PATH/ReleaseNotes.json" || ! -f "$APP_PATH/ReleaseNotes.md" ]];
   exit 1
 fi
 
-WIDGET_PATH="$APP_PATH/PlugIns/MeloXLyricsWidget.appex"
+if [[ -d "$APP_PATH/PlugIns/MeloXLyricsWidget.appex" ]]; then
+  echo "Personal iOS must ship without the retired lyrics widget"
+  exit 1
+fi
+
 # This iOS-only branch does not embed a Watch app.
 
 assert_bundle_identifier() {
@@ -122,7 +124,6 @@ assert_bundle_identifier() {
 }
 
 assert_bundle_identifier "$APP_PATH" "$EXPECTED_APP_BUNDLE_ID" "MeloX"
-assert_bundle_identifier "$WIDGET_PATH" "$EXPECTED_WIDGET_BUNDLE_ID" "MeloXLyricsWidget"
 
 ditto --norsrc "$APP_PATH/ReleaseNotes.json" "$RELEASE_NOTES_PATH"
 ditto --norsrc "$APP_PATH/ReleaseNotes.md" "$RELEASE_NOTES_MARKDOWN_PATH"

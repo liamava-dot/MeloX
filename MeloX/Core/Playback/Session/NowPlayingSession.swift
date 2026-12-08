@@ -63,8 +63,7 @@ final class NowPlayingSession {
         _ song: Song,
         duration: TimeInterval,
         queueIndex: Int,
-        queueCount: Int,
-        lyricsDisplaySettings: NowPlayingLyricsDisplaySettings
+        queueCount: Int
     ) {
         let artworkChanged = representedSongID != song.id
             || representedSong?.album?.artworkURL != song.album?.artworkURL
@@ -83,15 +82,9 @@ final class NowPlayingSession {
             }
             #endif
         }
-        let metadata = NowPlayingLyricsFormatter.metadata(
-            songTitle: song.name,
-            songArtist: song.artistText,
-            currentLyric: nil,
-            settings: lyricsDisplaySettings
-        )
         nowPlayingInfo = [
-            MPMediaItemPropertyTitle: metadata.title,
-            MPMediaItemPropertyArtist: metadata.subtitle,
+            MPMediaItemPropertyTitle: song.name,
+            MPMediaItemPropertyArtist: song.artistText,
             MPMediaItemPropertyAlbumTitle:
                 song.podcastMetadata?.radioName
                 ?? song.album?.name
@@ -127,31 +120,6 @@ final class NowPlayingSession {
         if artworkChanged {
             loadArtwork(from: song.album?.artworkURL, songID: song.id)
         }
-    }
-
-    func updateCurrentLyric(
-        _ lyric: String?,
-        for song: Song,
-        lyricsDisplaySettings: NowPlayingLyricsDisplaySettings
-    ) {
-        guard representedSongID == song.id else { return }
-
-        let metadata = NowPlayingLyricsFormatter.metadata(
-            songTitle: song.name,
-            songArtist: song.artistText,
-            currentLyric: lyric,
-            settings: lyricsDisplaySettings
-        )
-        guard nowPlayingInfo[MPMediaItemPropertyTitle] as? String
-                != metadata.title
-                || nowPlayingInfo[MPMediaItemPropertyArtist] as? String
-                    != metadata.subtitle else {
-            return
-        }
-
-        nowPlayingInfo[MPMediaItemPropertyTitle] = metadata.title
-        nowPlayingInfo[MPMediaItemPropertyArtist] = metadata.subtitle
-        nowPlayingCenter.nowPlayingInfo = nowPlayingInfo
     }
 
     func updatePlayback(

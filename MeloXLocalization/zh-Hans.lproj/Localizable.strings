@@ -2267,3 +2267,13 @@
 "ui.desktop.artist.all_albums" = "全部专辑";
 "ui.desktop.artist.all_songs" = "全部歌曲";
 "ui.desktop.artist.catalog_empty" = "暂无可显示的作品";
+
+"ui.settings.personal.title" = "设置";
+"ui.settings.personal.clear_search" = "清除搜索";
+"ui.settings.personal.content" = "内容";
+"ui.settings.personal.downloads_storage" = "下载与存储";
+"ui.settings.personal.manage_downloads" = "管理下载";
+"ui.settings.personal.system_playback" = "系统播放界面";
+"ui.settings.personal.empty_library" = "还没有音乐";
+"ui.settings.personal.empty_library_message" = "收藏或下载的内容会显示在这里。";
+"ui.settings.personal.manage_library" = "管理音乐库";

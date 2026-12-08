@@ -3,15 +3,15 @@ import SwiftUI
 struct LibraryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AppSettings.self) private var settings
-
-    @Environment(LyricsStore.self) private var lyrics
-    @Environment(PlayerStore.self) private var player
+    @Environment(CloudMusicStore.self) private var cloud
+    @Environment(DownloadStore.self) private var downloads
 
     private let fixedPage: LibraryPage?
     private let showsNavigationTitle: Bool
 
-    @State private var section: LibraryPage
-    @State private var hasAppliedInitialPage = false
+    @State private var selectedPage: LibraryPage?
+    @State private var showsCloudManager = false
+    @State private var hasRequestedAccountContent = false
     @State private var showsLogin = false
     @State private var searchQuery = ""
 
@@ -24,11 +24,38 @@ struct LibraryView: View {
         }
         self.fixedPage = resolvedFixedPage
         self.showsNavigationTitle = showsNavigationTitle
-        _section = State(initialValue: resolvedFixedPage ?? .songs)
     }
 
     private var availablePages: [LibraryPage] {
-        fixedPage.map { [$0] } ?? settings.embeddedLibraryPages
+        if let fixedPage { return [fixedPage] }
+
+        return LibraryPage.availableCases.filter { page in
+            guard settings.isNavigationTabEnabled(AppTab(libraryPage: page)) else { return false }
+            switch page {
+            case .downloads:
+                return !downloads.downloads.isEmpty || !downloads.activeDownloads.isEmpty
+            case .songs:
+                return library.hasCurrentAccountContent && library.favoriteSongTotalCount > 0
+            case .playlists:
+                return library.hasCurrentAccountContent && !library.favoritePlaylists.isEmpty
+            case .artists:
+                return library.hasCurrentAccountContent && !library.favoriteArtists.isEmpty
+            case .albums:
+                return library.hasCurrentAccountContent && !library.favoriteAlbums.isEmpty
+            case .podcasts:
+                return library.hasCurrentAccountContent && library.subscribedPodcastTotalCount > 0
+            case .cloud:
+                return cloud.hasCurrentAccountSongs
+            case .history:
+                return library.hasCurrentAccountContent && !library.recentSongs.isEmpty
+            }
+        }
+    }
+
+    private var section: LibraryPage {
+        let preferredPage = selectedPage
+            ?? (settings.restoresLastLibraryPage ? settings.lastLibraryPage : .songs)
+        return availablePages.contains(preferredPage) ? preferredPage : availablePages.first ?? .songs
     }
 
     private var scrollingCategoryHeader: AnyView? {
@@ -39,13 +66,7 @@ struct LibraryView: View {
     var body: some View {
         Group {
             if availablePages.isEmpty {
-                ContentUnavailableView(
-                    "ui.library.no_visible_pages",
-                    systemImage: "rectangle.3.group",
-                    description: Text("ui.settings.tab_layout.empty_pages_hint")
-                )
-            } else if section == .localMusic {
-                localMusicContent
+                emptyLibrary
             } else if section == .downloads {
                 LibraryDownloadsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             } else if !library.isLoggedIn {
@@ -67,36 +88,20 @@ struct LibraryView: View {
             prompt: searchPrompt,
             isEnabled: canSearchCurrentPage
         )
-        .onAppear {
-            guard !hasAppliedInitialPage else { return }
-            hasAppliedInitialPage = true
-            if let fixedPage {
-                section = fixedPage
-            } else {
-                section = availablePages.contains(settings.initialLibraryPage)
-                    ? settings.initialLibraryPage
-                    : availablePages.first ?? .songs
+        .toolbar {
+            if fixedPage == nil && canManageCloudMusic {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("ui.settings.personal.manage_library", systemImage: "ellipsis.circle") {
+                        Button("ui.navigation.cloud", systemImage: "icloud") {
+                            showsCloudManager = true
+                        }
+                    }
+                }
             }
         }
-        .onChange(of: section) { _, page in
-            if fixedPage == nil {
-                settings.lastLibraryPage = page
-            }
-        }
-        .onChange(of: settings.lastLibraryPage) { _, page in
-            guard fixedPage == nil,
-                  settings.restoresLastLibraryPage,
-                  availablePages.contains(page),
-                  section != page else { return }
-            section = page
-        }
-        .onChange(of: availablePages) { _, pages in
-            guard fixedPage == nil,
-                  let firstPage = pages.first,
-                  !pages.contains(section) else {
-                return
-            }
-            section = firstPage
+        .navigationDestination(isPresented: $showsCloudManager) {
+            CloudMusicView(searchQuery: "")
+                .navigationTitle("ui.navigation.cloud")
         }
         .sheet(isPresented: $showsLogin) {
             NavigationStack {
@@ -104,7 +109,15 @@ struct LibraryView: View {
             }
         }
         .task(id: settings.cookie) {
+            hasRequestedAccountContent = false
             await library.refresh()
+            if !Task.isCancelled {
+                hasRequestedAccountContent = true
+            }
+        }
+        .task(id: canManageCloudMusic ? settings.cookie : nil) {
+            guard canManageCloudMusic else { return }
+            await cloud.refresh()
         }
         .alert(
             "ui.library.error.title",
@@ -130,7 +143,8 @@ struct LibraryView: View {
             HStack(spacing: 8) {
                 ForEach(availablePages) { page in
                     Button {
-                        section = page
+                        selectedPage = page
+                        settings.lastLibraryPage = page
                     } label: {
                         Text(page.title)
                             .font(.subheadline.weight(.medium))
@@ -152,8 +166,32 @@ struct LibraryView: View {
         .padding(.vertical, 8)
     }
 
-    private var localMusicContent: some View {
-        LocalMusicView(player: player, lyrics: lyrics, query: searchQuery, categoryHeader: scrollingCategoryHeader)
+    private var canManageCloudMusic: Bool {
+        library.isLoggedIn && settings.isContentFeatureEnabled(.cloudMusic)
+    }
+
+    @ViewBuilder
+    private var emptyLibrary: some View {
+        if (library.isLoggedIn && (!hasRequestedAccountContent || library.phase == .loading))
+            || (canManageCloudMusic && cloud.phase == .loading) {
+            ProgressView("ui.library.loading")
+        } else if case .failed(let message) = library.phase, library.isLoggedIn {
+            ConnectionUnavailableView(message: message) {
+                Task { await library.refresh(force: true) }
+            }
+        } else if canManageCloudMusic, case .failed(let message) = cloud.phase {
+            ConnectionUnavailableView(message: message) {
+                Task { await cloud.refresh(force: true) }
+            }
+        } else if !library.isLoggedIn {
+            loginUnavailableView
+        } else {
+            ContentUnavailableView(
+                "ui.settings.personal.empty_library",
+                systemImage: "music.note.list",
+                description: Text("ui.settings.personal.empty_library_message")
+            )
+        }
     }
 
     private var loggedOutContent: some View {
@@ -204,8 +242,6 @@ struct LibraryView: View {
                 LibraryAlbumsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             case .podcasts:
                 SubscribedPodcastsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
-            case .localMusic:
-                localMusicContent
             case .downloads:
                 LibraryDownloadsView(searchQuery: searchQuery, categoryHeader: scrollingCategoryHeader)
             case .cloud:
@@ -218,13 +254,11 @@ struct LibraryView: View {
 
     private var canSearchCurrentPage: Bool {
         !availablePages.isEmpty
-            && (section == .localMusic || section == .downloads || library.isLoggedIn)
+            && (section == .downloads || library.isLoggedIn)
     }
 
     private var searchPrompt: String {
         switch section {
-        case .localMusic:
-            L10n.string("ui.library.search.songs")
         case .songs:
             L10n.string("ui.library.search.favorite_songs")
         case .playlists:

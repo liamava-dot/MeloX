@@ -19,6 +19,7 @@ struct LocalMusicView: View {
     let lyrics: LyricsStore
     var query = ""
     var categoryHeader: AnyView? = nil
+    var onTracksChanged: ([LocalMusicTrack]) -> Void = { _ in }
     @State private var tracks: [LocalMusicTrack] = []
     @State private var selection = ImportSelection.audio
     @State private var importing = false
@@ -122,13 +123,19 @@ struct LocalMusicView: View {
     private func refreshLyrics(for id: Int) async {
         guard let song = player.currentSong, song.id == id else { return }
         await lyrics.load(for: song)
+        #if os(macOS)
         if player.currentSong?.id == id, lyrics.songID == id {
             player.setNowPlayingLyrics(lyrics.lyrics, for: id)
         }
+        #endif
     }
 
     private func reload() async {
-        do { tracks = try await LocalMusicLibrary.shared.tracks() }
-        catch { errorMessage = error.localizedDescription }
+        do {
+            tracks = try await LocalMusicLibrary.shared.tracks()
+            onTracksChanged(tracks)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

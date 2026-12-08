@@ -104,6 +104,12 @@
 		A57E00000000000000000002 /* Exceptions for "MeloXShared" folder in "MeloX" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				LocalMusic/LocalLyricsDocument.swift,
+				LocalMusic/LocalMusicFolder.swift,
+				LocalMusic/LocalMusicFolderScan.swift,
+				LocalMusic/LocalMusicLibrary.swift,
+				LocalMusic/LocalMusicLyrics.swift,
+				LocalMusic/LocalMusicView.swift,
 				MusicSources/Login/MusicSourceAccountSection.swift,
 				MusicSources/Login/MusicSourceLogin.swift,
 				MusicSources/Login/MusicSourceQRCode.swift,
@@ -288,12 +294,10 @@
 				6DB1D87F300F5FA000FB3AEE /* Frameworks */,
 				6DB1D880300F5FA000FB3AEE /* Resources */,
 				A1D0AD000000000000000004 /* Generate Release Notes */,
-				1B6FDCCD92FB45FD9037E16A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				B680245FE2CA46B0B69EBFF8 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				6DB1D884300F5FA000FB3AEE /* MeloX */,

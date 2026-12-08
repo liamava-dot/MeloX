@@ -82,6 +82,10 @@ final class LibraryStore {
         !settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    var hasCurrentAccountContent: Bool {
+        isLoggedIn && loadedCookie == settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var ownedPlaylists: [Playlist] {
         guard let userID = profile?.id else { return [] }
         return favoritePlaylists.filter { $0.creator?.userID == userID }

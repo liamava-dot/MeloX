@@ -41,6 +41,10 @@ final class CloudMusicStore {
         self.settings = settings
     }
 
+    var hasCurrentAccountSongs: Bool {
+        totalCount > 0 && loadedCookie == settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var songs: [Song] {
         items.map(\.simpleSong)
     }
@@ -79,6 +83,7 @@ final class CloudMusicStore {
         do {
             let page = try await api.cloudSongs(limit: pageSize)
             try Task.checkCancellation()
+            guard cookie == settings.cookie.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
             apply(page, replacing: true)
             loadedCookie = cookie
             phase = .loaded

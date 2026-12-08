@@ -19,9 +19,6 @@ enum PlayerSettingsResetter {
         player.applyVolumeControlMode()
         player.applyEqualizerSettings()
         player.applyAutoMixSettings()
-        player.applySystemNowPlayingLyricsPreference()
         player.applyLockScreenArtworkPreference()
-        player.applyLyricsLiveActivityPreference()
-        player.applyLyricsNotificationPreference()
     }
 }

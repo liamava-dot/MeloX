@@ -1,10 +1,10 @@
+import ActivityKit
 import Foundation
 import SwiftUI
+import UserNotifications
 
 @main
 struct MeloXApp: App {
-    @Environment(\.scenePhase) private var scenePhase
-
     @State private var settings: AppSettings
     @State private var api: NeteaseAPI
     @State private var library: LibraryStore
@@ -14,8 +14,6 @@ struct MeloXApp: App {
     @State private var phoneWatchSync: PhoneWatchSyncService
     @State private var listenTogether: ListenTogetherStore
     @State private var lyrics: LyricsStore
-    @State private var lyricsNotifications:
-        LyricsNotificationController
     @State private var screenAwakeCoordinator: ScreenAwakeCoordinator
     @State private var releaseNotes: AppReleaseNotesStore
     @State private var isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -26,10 +24,6 @@ struct MeloXApp: App {
         if MeloXDesignPreview.isEnabled {
             settings.hasCompletedOnboarding = true
             settings.setAppLanguage(.simplifiedChinese)
-            settings.lastSelectedTab = .home
-            if ProcessInfo.processInfo.environment["MELOX_UI_LIBRARY_HOME"] == "1" {
-                settings.setTab(.libraryAlbums, visible: true, in: .home)
-            }
         }
         #endif
         let releaseNotes = AppReleaseNotesStore(
@@ -41,15 +35,11 @@ struct MeloXApp: App {
         let library = LibraryStore(api: api, settings: settings)
         let cloud = CloudMusicStore(api: api, settings: settings)
         let downloads = DownloadStore(api: api, settings: settings)
-        let lyricsNotifications = LyricsNotificationController(
-            preferences: settings.lyricsNotifications
-        )
         let player = PlayerStore(
             api: api,
             settings: settings,
             library: library,
             downloads: downloads,
-            lyricsNotificationController: lyricsNotifications,
             onPlaybackRecorded: { song in
                 library.recordRecentlyPlayed(song)
             }
@@ -72,16 +62,13 @@ struct MeloXApp: App {
         _phoneWatchSync = State(initialValue: phoneWatchSync)
         _listenTogether = State(initialValue: listenTogether)
         _lyrics = State(initialValue: lyrics)
-        _lyricsNotifications = State(
-            initialValue: lyricsNotifications
-        )
         _screenAwakeCoordinator = State(initialValue: ScreenAwakeCoordinator())
         _releaseNotes = State(initialValue: releaseNotes)
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(initialTab: settings.launchTab)
+            ContentView()
                 .environment(settings)
                 .environment(api)
                 .environment(library)
@@ -90,7 +77,6 @@ struct MeloXApp: App {
                 .environment(player)
                 .environment(listenTogether)
                 .environment(lyrics)
-                .environment(lyricsNotifications)
                 .environment(screenAwakeCoordinator)
                 .environment(releaseNotes)
                 .environment(\.effectiveLyricsRefreshRate, effectiveLyricsRefreshRate)
@@ -108,16 +94,19 @@ struct MeloXApp: App {
                 }
                 .task {
                     phoneWatchSync.start()
-                    await lyricsNotifications
-                        .refreshAuthorizationStatus()
+                    await clearRetiredLyricsSurfaces()
                 }
-                .onChange(of: scenePhase) {
-                    guard scenePhase == .active else { return }
-                    Task {
-                        await lyricsNotifications
-                            .refreshAuthorizationStatus()
-                    }
-                }
+        }
+    }
+
+    private func clearRetiredLyricsSurfaces() async {
+        let legacyNotificationIDs = ["melox.lyrics.current"]
+        let notifications = UNUserNotificationCenter.current()
+        notifications.removePendingNotificationRequests(withIdentifiers: legacyNotificationIDs)
+        notifications.removeDeliveredNotifications(withIdentifiers: legacyNotificationIDs)
+
+        for activity in Activity<LyricsLiveActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
 

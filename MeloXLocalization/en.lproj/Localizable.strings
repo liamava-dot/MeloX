@@ -2267,3 +2267,13 @@
 "ui.desktop.artist.all_albums" = "All Albums";
 "ui.desktop.artist.all_songs" = "All Songs";
 "ui.desktop.artist.catalog_empty" = "No releases available";
+
+"ui.settings.personal.title" = "Settings";
+"ui.settings.personal.clear_search" = "Clear Search";
+"ui.settings.personal.content" = "Content";
+"ui.settings.personal.downloads_storage" = "Downloads & Storage";
+"ui.settings.personal.manage_downloads" = "Manage Downloads";
+"ui.settings.personal.system_playback" = "System Playback";
+"ui.settings.personal.empty_library" = "No Music Yet";
+"ui.settings.personal.empty_library_message" = "Music you save or download appears here.";
+"ui.settings.personal.manage_library" = "Manage Library";

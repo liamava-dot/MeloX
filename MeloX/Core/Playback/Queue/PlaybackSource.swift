@@ -5,7 +5,6 @@ struct PlaybackSource: Equatable, Sendable {
     let headers: [String: String]
     let bitrate: Int?
     let format: String?
-    let folderAccess: LocalMusicFolderAccess?
     let quality: MusicQuality?
 
     nonisolated init(
@@ -13,10 +12,8 @@ struct PlaybackSource: Equatable, Sendable {
         bitrate: Int?,
         format: String?,
         quality: MusicQuality? = nil,
-        headers: [String: String] = [:],
-        folderAccess: LocalMusicFolderAccess? = nil
+        headers: [String: String] = [:]
     ) {
-        self.folderAccess = folderAccess
         self.headers = headers
         self.url = url
         self.bitrate = bitrate

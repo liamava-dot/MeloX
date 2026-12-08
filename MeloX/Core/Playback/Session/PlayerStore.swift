@@ -2,25 +2,6 @@ import Foundation
 import Observation
 import OSLog
 
-private enum LyricsLiveActivityPublication: Equatable {
-    case inactive
-    case content(LyricsLiveActivityPublicationSignature)
-}
-
-private struct LyricsLiveActivityPublicationSignature: Equatable {
-    let songID: Int
-    let currentLyricID: LyricLine.ID?
-    let nextLyricID: LyricLine.ID?
-    let isPlaying: Bool
-    let title: String
-    let subtitle: String
-    let compactText: String
-    let compactScrollDistancePoints: Int
-    let artworkURL: URL?
-    let preferences: LyricsLiveActivityPreferences
-    let durationMilliseconds: Int
-}
-
 private struct ListenTogetherSavedPlaybackOptions {
     let repeatMode: RepeatMode
     let wasShuffled: Bool
@@ -191,14 +172,6 @@ final class PlayerStore {
     private let nowPlayingSession: NowPlayingSession
 
     @ObservationIgnored
-    private let lyricsLiveActivityController:
-        LyricsLiveActivityController
-
-    @ObservationIgnored
-    private let lyricsNotificationController:
-        LyricsNotificationController
-
-    @ObservationIgnored
     private let persistence: PlaybackPersistence
 
     @ObservationIgnored
@@ -251,19 +224,6 @@ final class PlayerStore {
     private var isLoadingAutoplayRecommendations = false
 
     @ObservationIgnored
-    private var nowPlayingLyricsSongID: Int?
-
-    @ObservationIgnored
-    private var nowPlayingLyrics: [LyricLine] = []
-
-    @ObservationIgnored
-    private var publishedNowPlayingLyricID: LyricLine.ID?
-
-    @ObservationIgnored
-    private var publishedLyricsLiveActivity:
-        LyricsLiveActivityPublication?
-
-    @ObservationIgnored
     private var listenTogetherSavedPlaybackOptions:
         ListenTogetherSavedPlaybackOptions?
 
@@ -276,8 +236,6 @@ final class PlayerStore {
         settings: AppSettings,
         library: LibraryStore,
         downloads: DownloadStore,
-        lyricsNotificationController:
-            LyricsNotificationController,
         persistence: PlaybackPersistence? = nil,
         onPlaybackRecorded: @escaping (Song) -> Void = { _ in }
     ) {
@@ -303,9 +261,6 @@ final class PlayerStore {
             analyzer: beatAnalyzer
         )
         nowPlayingSession = NowPlayingSession(settings: settings, api: api, library: library)
-        lyricsLiveActivityController = LyricsLiveActivityController()
-        self.lyricsNotificationController =
-            lyricsNotificationController
         sleepTimer = PlaybackSleepTimer()
         bindEngine()
         bindAutoMixCoordinator()
@@ -336,8 +291,6 @@ final class PlayerStore {
         }
         #endif
         guard let snapshot = persistence.load(), !snapshot.queue.isEmpty else {
-            lyricsLiveActivityController.synchronize(with: nil)
-            lyricsNotificationController.clear()
             return
         }
 
@@ -470,9 +423,7 @@ final class PlayerStore {
             songs[targetIndex],
             duration: duration,
             queueIndex: currentIndex,
-            queueCount: queue.count,
-            lyricsDisplaySettings:
-                nowPlayingLyricsDisplaySettings
+            queueCount: queue.count
         )
 
         if abs(estimatedProgress() - targetProgress) > 0.35 {
@@ -499,8 +450,7 @@ final class PlayerStore {
             currentSong,
             duration: duration,
             queueIndex: currentIndex,
-            queueCount: queue.count,
-            lyricsDisplaySettings: nowPlayingLyricsDisplaySettings
+            queueCount: queue.count
         )
         updateNowPlayingState()
         persistSnapshot()
@@ -842,24 +792,8 @@ final class PlayerStore {
         if reportsToRoom {
             onListenTogetherTransport?(.progress, currentSong?.id)
         }
-        updateNowPlayingState(
-            forceNowPlayingLyrics: true,
-            forceLyricsLiveActivity: true
-        )
+        updateNowPlayingState()
         persistSnapshot()
-    }
-
-    func setNowPlayingLyrics(_ lyrics: [LyricLine], for songID: Int?) {
-        guard let songID, currentSong?.id == songID else { return }
-        nowPlayingLyricsSongID = songID
-        nowPlayingLyrics = lyrics
-        updateNowPlayingLyricMetadata()
-        updateLyricsLiveActivity()
-        updateLyricsNotification()
-    }
-
-    func applySystemNowPlayingLyricsPreference() {
-        updateNowPlayingLyricMetadata(force: true)
     }
 
     func applyLockScreenArtworkPreference() {
@@ -868,36 +802,6 @@ final class PlayerStore {
             nowPlayingSession.applyLockScreenArtworkPreference()
         }
         #endif
-    }
-
-    func applyLyricsLiveActivityPreference() {
-        updateLyricsLiveActivity(force: true)
-    }
-
-    func applyLyricsNotificationPreference() {
-        updateLyricsNotification(force: true)
-    }
-
-    func refreshLyricsNotification() {
-        updateLyricsNotification()
-    }
-
-    func presentLyricsNotificationPreview() {
-        let song = currentSong
-        let lyrics = currentSongLyrics
-        lyricsNotificationController.presentPreview(
-            song: song,
-            lyrics: lyrics,
-            playbackTime:
-                estimatedProgress()
-                    + settings.effectiveLyricsAdvanceTime(
-                        for: lyrics
-                    )
-        )
-    }
-
-    func refreshLyricsLiveActivity() {
-        updateLyricsLiveActivity(force: true)
     }
 
     func estimatedProgress(at date: Date = Date()) -> TimeInterval {
@@ -1227,17 +1131,11 @@ final class PlayerStore {
         currentPlaybackSource = nil
         effectivePlaybackQuality = nil
         playbackIssue = nil
-        if nowPlayingLyricsSongID != song.id {
-            nowPlayingLyricsSongID = nil
-            nowPlayingLyrics = []
-            publishedNowPlayingLyricID = nil
-        }
         nowPlayingSession.setSong(
             song,
             duration: duration,
             queueIndex: currentIndex,
-            queueCount: queue.count,
-            lyricsDisplaySettings: nowPlayingLyricsDisplaySettings
+            queueCount: queue.count
         )
         updateNowPlayingState()
         persistSnapshot()
@@ -1249,16 +1147,11 @@ final class PlayerStore {
         }
 
         do {
-            let source: PlaybackSource
-            if LocalMusicLibrary.identifiers.contains(song.id) {
-                source = try await LocalMusicLibrary.shared.source(for: song.id)
-            } else {
-                source = try await playbackSourceRetryingTransientFailure(
-                    for: song,
-                    cachedDetailedSong: cachedDetailedSong,
-                    generation: generation
-                )
-            }
+            let source = try await playbackSourceRetryingTransientFailure(
+                for: song,
+                cachedDetailedSong: cachedDetailedSong,
+                generation: generation
+            )
             guard generation == loadGeneration, currentSong?.id == song.id else { return }
             isResolvingSource = false
             currentPlaybackSource = source
@@ -1539,9 +1432,6 @@ final class PlayerStore {
                 at: sample.sampledAt
             )
         }
-        updateNowPlayingLyricMetadata()
-        updateLyricsLiveActivity()
-        updateLyricsNotification()
         let second = Int(measuredProgress)
         if second != lastPersistedSecond {
             lastPersistedSecond = second
@@ -1602,278 +1492,11 @@ final class PlayerStore {
         }
     }
 
-    private func updateNowPlayingState(
-        forceNowPlayingLyrics: Bool = false,
-        forceLyricsLiveActivity: Bool = false
-    ) {
-        updateNowPlayingLyricMetadata(
-            force: forceNowPlayingLyrics
-        )
-        updateLyricsLiveActivity(force: forceLyricsLiveActivity)
-        updateLyricsNotification()
+    private func updateNowPlayingState() {
         nowPlayingSession.updatePlayback(
             position: progress,
             duration: duration,
             isPlaying: isPlaying
-        )
-    }
-
-    private func updateNowPlayingLyricMetadata(
-        force: Bool = false
-    ) {
-        guard let song = currentSong else { return }
-        let lyrics = currentSongLyrics
-        let advanceTime = settings.effectiveLyricsAdvanceTime(
-            for: lyrics
-        )
-        let highlightedLyricID = settings.systemNowPlayingLyricsEnabled
-            ? LyricPlaybackTimeline.position(
-                at: estimatedProgress() + advanceTime,
-                in: lyrics
-            ).highlightedLyricID
-            : nil
-        guard force
-                || highlightedLyricID
-                    != publishedNowPlayingLyricID else {
-            return
-        }
-
-        let currentLyric = highlightedLyricID.flatMap { lyricID in
-            lyrics.first(where: { $0.id == lyricID })
-        }
-        publishedNowPlayingLyricID = highlightedLyricID
-        nowPlayingSession.updateCurrentLyric(
-            currentLyric?.text,
-            for: song,
-            lyricsDisplaySettings: nowPlayingLyricsDisplaySettings
-        )
-    }
-
-    private func updateLyricsLiveActivity(force: Bool = false) {
-        guard let song = currentSong,
-              shouldPresentLyricsLiveActivity else {
-            publishLyricsLiveActivity(
-                .inactive,
-                snapshot: nil,
-                force: force
-            )
-            return
-        }
-        guard settings.lyricsLiveActivityEnabled else {
-            publishLyricsLiveActivity(
-                .inactive,
-                snapshot: nil,
-                force: force
-            )
-            return
-        }
-
-        let lyrics = currentSongLyrics
-        let adjustedProgress = estimatedProgress()
-            + settings.effectiveLyricsAdvanceTime(for: lyrics)
-        let position = LyricPlaybackTimeline.position(
-            at: adjustedProgress,
-            in: lyrics
-        )
-        let currentLyricIndex = position.highlightedLyricID.flatMap {
-            lyricID in
-            lyrics.firstIndex(where: { $0.id == lyricID })
-        }
-        let currentLyric = currentLyricIndex.map { lyrics[$0] }
-        let nextLyric: LyricLine? = if let currentLyricIndex {
-            lyrics.indices.contains(currentLyricIndex + 1)
-                ? lyrics[currentLyricIndex + 1]
-                : nil
-        } else {
-            lyrics.first
-        }
-        let preferences = LyricsLiveActivityPreferences(
-            settings: settings
-        )
-        let displayText = LyricsLiveActivityFormatter.text(
-            songTitle: song.name,
-            songArtist: song.artistText,
-            currentLyric: currentLyric?.text,
-            preferences: preferences
-        )
-        let artworkURL = preferences.showsArtwork
-            ? song.album?.artworkURL
-            : nil
-        let compactScrollDistance =
-            lyricsLiveActivityCompactScrollDistance(
-                text: displayText.compact,
-                currentLyric: currentLyric,
-                nextTransitionTime: position.nextTransitionTime,
-                adjustedProgress: adjustedProgress,
-                preferences: preferences
-            )
-        let signature = LyricsLiveActivityPublicationSignature(
-            songID: song.id,
-            currentLyricID: currentLyric?.id,
-            nextLyricID: preferences.showsNextLyric
-                ? nextLyric?.id
-                : nil,
-            isPlaying: isPlaying,
-            title: displayText.title,
-            subtitle: displayText.subtitle,
-            compactText: displayText.compact,
-            compactScrollDistancePoints:
-                Int(compactScrollDistance.rounded()),
-            artworkURL: artworkURL,
-            preferences: preferences,
-            durationMilliseconds: Int((duration * 1_000).rounded())
-        )
-        let snapshot = LyricsLiveActivitySnapshot(
-            songID: song.id,
-            title: displayText.title,
-            subtitle: displayText.subtitle,
-            compactText: displayText.compact,
-            compactScrollDistance: compactScrollDistance,
-            nextLyric: preferences.showsNextLyric
-                ? nextLyric?.text
-                : nil,
-            artworkURL: artworkURL,
-            presentation: preferences.presentation,
-            isPlaying: isPlaying,
-            playbackPosition: estimatedProgress(),
-            duration: duration,
-            staleDate: nil
-        )
-        publishLyricsLiveActivity(
-            .content(signature),
-            snapshot: snapshot,
-            force: force
-        )
-    }
-
-    private func updateLyricsNotification(force: Bool = false) {
-        let lyrics = currentSongLyrics
-        lyricsNotificationController.update(
-            song: currentSong,
-            lyrics: lyrics,
-            playbackTime:
-                estimatedProgress()
-                    + settings.effectiveLyricsAdvanceTime(
-                        for: lyrics
-                    ),
-            isPlaying: isPlaying,
-            force: force
-        )
-    }
-
-    private var currentSongLyrics: [LyricLine] {
-        guard let songID = currentSong?.id,
-              nowPlayingLyricsSongID == songID else {
-            return []
-        }
-        return nowPlayingLyrics
-    }
-
-    private var shouldPresentLyricsLiveActivity: Bool {
-        isPlaying || (isLoading && currentLoadShouldAutoplay)
-    }
-
-    private func publishLyricsLiveActivity(
-        _ publication: LyricsLiveActivityPublication,
-        snapshot: LyricsLiveActivitySnapshot?,
-        force: Bool
-    ) {
-        guard force || publication != publishedLyricsLiveActivity else {
-            return
-        }
-        publishedLyricsLiveActivity = publication
-        lyricsLiveActivityController.synchronize(with: snapshot)
-    }
-
-    private func lyricsLiveActivityCompactScrollDistance(
-        text: String,
-        currentLyric: LyricLine?,
-        nextTransitionTime: TimeInterval?,
-        adjustedProgress: TimeInterval,
-        preferences: LyricsLiveActivityPreferences
-    ) -> Double {
-        let pointSize = preferences.compactTextSize.pointSize
-        guard preferences.scrollsCompactText,
-              LyricsLiveActivityCompactLayout.requiresScrolling(
-                text: text,
-                pointSize: pointSize
-              )
-        else {
-            return 0
-        }
-
-        guard let currentLyric else { return 0 }
-        let startTime = currentLyric.time
-        let elapsed = max(adjustedProgress - startTime, 0)
-        let scrollDistance =
-            LyricsLiveActivityCompactLayout
-                .scrollDistanceToRevealEnd(
-                    text: text,
-                    pointSize: pointSize
-                )
-        guard scrollDistance > 0 else { return 0 }
-
-        let configuredPause = max(
-            preferences.scrollPause,
-            0
-        )
-        let lineEndTime = nextTransitionTime
-            ?? currentLyric.duration.map {
-                currentLyric.time + $0
-            }
-        let timing: (pause: TimeInterval, speed: Double) = {
-            guard let lineEndTime else {
-                return (
-                    configuredPause,
-                    max(preferences.scrollSpeed, 1)
-                )
-            }
-
-            let lineDuration = max(
-                lineEndTime - currentLyric.time,
-                0.25
-            )
-            let pause = min(
-                configuredPause,
-                lineDuration * 0.2
-            )
-            // ActivityKit updates are delivered asynchronously. Keep the
-            // completed tail visible long enough for the last page to arrive
-            // before the lyric transition.
-            let endingHold = min(
-                1.25,
-                lineDuration * 0.25
-            )
-            let availableTravelTime = max(
-                lineDuration - pause - endingHold,
-                0.25
-            )
-            let requiredSpeed =
-                scrollDistance / availableTravelTime
-            return (
-                pause,
-                max(
-                    max(preferences.scrollSpeed, requiredSpeed),
-                    1
-                )
-            )
-        }()
-
-        let travelDistance = min(
-            max(elapsed - timing.pause, 0) * timing.speed,
-            scrollDistance
-        )
-        return travelDistance.rounded()
-    }
-
-    private var nowPlayingLyricsDisplaySettings:
-        NowPlayingLyricsDisplaySettings {
-        NowPlayingLyricsDisplaySettings(
-            isEnabled:
-                settings.systemNowPlayingLyricsEnabled
-                && currentSong?.isPodcastProgram != true,
-            titleFormat: settings.systemNowPlayingLyricsTitleFormat,
-            subtitleFormat: settings.systemNowPlayingLyricsSubtitleFormat
         )
     }
 
@@ -2067,10 +1690,6 @@ final class PlayerStore {
         playbackIssue = nil
         hasRecordedCurrentStart = false
         lastPersistedSecond = Int(progress)
-        nowPlayingLyricsSongID = nil
-        nowPlayingLyrics = []
-        publishedNowPlayingLyricID = nil
-        publishedLyricsLiveActivity = nil
 
         autoMixTransitionProgress = nil
         autoMixTransitionKind = nil
@@ -2080,17 +1699,12 @@ final class PlayerStore {
             context.incomingSong,
             duration: duration,
             queueIndex: currentIndex,
-            queueCount: queue.count,
-            lyricsDisplaySettings:
-                nowPlayingLyricsDisplaySettings
+            queueCount: queue.count
         )
         if isPlaying {
             recordCurrentPlaybackStartIfNeeded()
         }
-        updateNowPlayingState(
-            forceNowPlayingLyrics: true,
-            forceLyricsLiveActivity: true
-        )
+        updateNowPlayingState()
         persistSnapshot()
         scheduleBeatAnalysisIfNeeded()
         prepareAutoMixIfNeeded()

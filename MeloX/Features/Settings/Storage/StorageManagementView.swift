@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct StorageManagementView: View {
+    @Environment(AppSettings.self) private var settings
     @Environment(DownloadStore.self) private var downloads
     @Environment(PlayerStore.self) private var player
 
@@ -8,6 +9,24 @@ struct StorageManagementView: View {
 
     var body: some View {
         List {
+            if AppFeatureAvailability.downloads {
+                Section {
+                    Toggle(
+                        L10n.string("ui.navigation.downloads"),
+                        isOn: Binding(
+                            get: { settings.isContentFeatureEnabled(.downloads) },
+                            set: { settings.setContentFeature(.downloads, isEnabled: $0) }
+                        )
+                    )
+                    if settings.isContentFeatureEnabled(.downloads) {
+                        NavigationLink {
+                            DownloadsView()
+                        } label: {
+                            Label("ui.settings.personal.manage_downloads", systemImage: "arrow.down.circle")
+                        }
+                    }
+                }
+            }
             overviewSection
             storageItemsSection
             cacheCleanupSection
@@ -17,7 +36,10 @@ struct StorageManagementView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("ui.settings.storage.title")
+        .navigationTitle(L10n.string(
+            AppFeatureAvailability.downloads
+                ? "ui.settings.personal.downloads_storage" : "ui.settings.storage.title"
+        ))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await model.refreshUsage()

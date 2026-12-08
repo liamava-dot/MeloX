@@ -33,10 +33,6 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>MeloX uses the microphone to identify nearby music on this device.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
-	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
-	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>SourceHanSerifCN-Heavy.otf</string>
