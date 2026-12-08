@@ -34,12 +34,7 @@ struct HomeRecommendationSectionView: View {
     private func songSection(
         _ songs: [Song]
     ) -> some View {
-        let showsPlayAll = section.slot != .tailoredRecommendation
-            && section.slot != .recentlyTrending
-        let playAll: (() -> Void)? = showsPlayAll ? {
-            Task { await player.playAll(songs) }
-        } : nil
-        return HomeMediaStrip(title: section.title, playAll: playAll) {
+        HomeMediaStrip(title: section.title) {
             ForEach(songs) { song in
                 Button {
                     Task { await player.play(song, in: songs) }
@@ -79,28 +74,13 @@ struct HomeRecommendationSectionView: View {
 private struct HomeMediaStrip<Content: View>: View {
     @Environment(\.musicShelfLayout) private var layout
     let title: String
-    var playAll: (() -> Void)?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.title2.bold())
-
-                Spacer()
-
-                if let playAll {
-                    Button(action: playAll) {
-                        Label("ui.common.play_all", systemImage: "play.fill")
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel(L10n.format("ui.common.play_named", title))
-                }
-            }
-            .padding(.horizontal, layout.horizontalPadding)
+            Text(title)
+                .font(.title2.bold())
+                .padding(.horizontal, layout.horizontalPadding)
 
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: layout.spacing) {
