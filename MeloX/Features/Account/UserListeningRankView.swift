@@ -26,6 +26,8 @@ struct UserListeningRankView: View {
             .padding(.vertical, 10)
 
             Divider()
+                .padding(.leading, 56)
+                .padding(.trailing, 16)
 
             content
         }
@@ -100,8 +102,6 @@ struct UserListeningRankView: View {
                     } label: {
                         Label("ui.common.play_all", systemImage: "play.fill")
                     }
-                } footer: {
-                    Text(selectedPeriod.description)
                 }
 
                 ForEach(Array(currentRecords.enumerated()), id: \.element.song.id) {
@@ -186,15 +186,6 @@ private extension UserPlayRecordPeriod {
             L10n.string("ui.account.listening_rank.week")
         case .allTime:
             L10n.string("ui.account.listening_rank.all_time")
-        }
-    }
-
-    var description: String {
-        switch self {
-        case .week:
-            L10n.string("ui.account.listening_rank.week.detail")
-        case .allTime:
-            L10n.string("ui.account.listening_rank.all_time.detail")
         }
     }
 
