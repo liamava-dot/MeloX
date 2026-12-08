@@ -8,11 +8,10 @@ struct LibraryPlaylistsView: View {
     @Environment(LibraryStore.self) private var library
 
     @State private var showsCreation = false
-    @State private var showsOrder = false
+    @State private var pendingPlaylistOrder: [Playlist]?
     @State private var pendingDeletion: Playlist?
     @State private var isDeletingPlaylist = false
-    @State private var deletionError: String?
-
+    @State private var playlistError: String?
 
     var body: some View {
         List {
@@ -50,11 +49,11 @@ struct LibraryPlaylistsView: View {
                         for: MusicRoute.playlist(playlist)
                     )
                     .swipeActions(edge: .trailing) {
-                        if library.canDelete(playlist) {
+                        if pendingPlaylistOrder == nil, library.canDelete(playlist) {
                             Button(role: .destructive) { pendingDeletion = playlist } label: {
                                 Label("ui.playlists.delete.action", systemImage: "trash")
                             }
-                        } else if library.canUnsubscribe(playlist) {
+                        } else if pendingPlaylistOrder == nil, library.canUnsubscribe(playlist) {
                             Button(role: .destructive) {
                                 library.toggle(playlist: playlist)
                             } label: {
@@ -66,6 +65,7 @@ struct LibraryPlaylistsView: View {
                         }
                     }
                 }
+                .onMove(canReorderPlaylists ? movePlaylists : nil)
             }
         }
         .listStyle(.plain)
@@ -87,25 +87,19 @@ struct LibraryPlaylistsView: View {
             Text(L10n.format("ui.playlists.delete.message", playlist.name))
         }
         .alert("ui.library.error.title", isPresented: Binding(
-            get: { deletionError != nil },
-            set: { if !$0 { deletionError = nil } }
+            get: { playlistError != nil },
+            set: { if !$0 { playlistError = nil } }
         )) {
-            Button("ui.common.ok", role: .cancel) { deletionError = nil }
+            Button("ui.common.ok", role: .cancel) { playlistError = nil }
         } message: {
-            Text(deletionError ?? "")
+            Text(playlistError ?? "")
         }
 
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if library.favoritePlaylists.count > 1, !isSearching {
-                    Button("ui.playlists.order.library", systemImage: "arrow.up.arrow.down") { showsOrder = true }
-                }
                 Button("ui.playlists.create.title", systemImage: "plus") { showsCreation = true }
                     .disabled(!library.isLoggedIn)
             }
-        }
-        .sheet(isPresented: $showsOrder) {
-            LibraryPlaylistOrderView(api: api, library: library)
         }
         .sheet(isPresented: $showsCreation) {
             PlaylistCreationSheet { name, isPrivate in
@@ -114,6 +108,7 @@ struct LibraryPlaylistsView: View {
             .presentationDetents([.medium])
         }
         .refreshable {
+            guard pendingPlaylistOrder == nil else { return }
             await library.refresh(force: true)
         }
         .overlay {
@@ -138,13 +133,48 @@ struct LibraryPlaylistsView: View {
         }
     }
 
+    private var canReorderPlaylists: Bool {
+        !isSearching
+            && !isDeletingPlaylist
+            && pendingPlaylistOrder == nil
+            && library.phase != .loading
+            && library.playlistOrderUserID != nil
+            && library.likedPlaylistID != nil
+            && library.favoritePlaylists.count > 1
+    }
+
+    private func movePlaylists(from indices: IndexSet, to destination: Int) {
+        guard canReorderPlaylists else { return }
+        let original = library.favoritePlaylists
+        var reordered = original
+        reordered.move(fromOffsets: indices, toOffset: destination)
+        let originalIDs = original.map(\.id)
+        guard reordered.map(\.id) != originalIDs else { return }
+
+        let ordering = PlaylistOrdering(api: api, library: library)
+        pendingPlaylistOrder = reordered
+
+        Task {
+            defer { pendingPlaylistOrder = nil }
+            do {
+                try await ordering.savePlaylists(
+                    originalIDs: originalIDs,
+                    ordered: reordered,
+                    preservingUnlistedSuffix: true
+                )
+            } catch {
+                playlistError = error.localizedDescription
+            }
+        }
+    }
+
     private func deletePlaylist(_ playlist: Playlist) async {
         isDeletingPlaylist = true
         defer { isDeletingPlaylist = false }
         do {
             try await library.deletePlaylist(playlist)
         } catch {
-            deletionError = error.localizedDescription
+            playlistError = error.localizedDescription
         }
     }
 
@@ -158,7 +188,7 @@ struct LibraryPlaylistsView: View {
 
     private var displayedPlaylists: [Playlist] {
         filterLibraryPlaylists(
-            library.favoritePlaylists,
+            pendingPlaylistOrder ?? library.favoritePlaylists,
             query: normalizedSearchQuery
         )
     }

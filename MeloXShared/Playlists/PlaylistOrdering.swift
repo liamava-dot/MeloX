@@ -42,18 +42,30 @@ struct PlaylistOrdering {
     }
 
     func savePlaylists(originalIDs: [Int], ordered: [Playlist]) async throws {
+        try await savePlaylists(originalIDs: originalIDs, ordered: ordered, preservingUnlistedSuffix: false)
+    }
+
+    func savePlaylists(
+        originalIDs: [Int],
+        ordered: [Playlist],
+        preservingUnlistedSuffix: Bool
+    ) async throws {
         try await withSave {
-            let current = try await playlists().map(\.id)
-            let desired = ordered.map(\.id)
-            if try Self.needsUpdate(current: current, original: originalIDs, desired: desired) {
+            let current = try await playlists()
+            // The library can display the first page while the server has more playlists.
+            let suffix = preservingUnlistedSuffix ? Array(current.dropFirst(originalIDs.count)) : []
+            let original = originalIDs + suffix.map(\.id)
+            let reordered = ordered + suffix
+            let desired = reordered.map(\.id)
+            if try Self.needsUpdate(current: current.map(\.id), original: original, desired: desired) {
                 guard let liked = library.likedPlaylistID else { throw PlaylistOrderError.changed }
                 try await api.updatePlaylistOrder(ids: [liked] + desired) {
                     let latest = try await playlists().map(\.id)
-                    return try Self.needsUpdate(current: latest, original: originalIDs, desired: desired)
+                    return try Self.needsUpdate(current: latest, original: original, desired: desired)
                 }
             }
             _ = try currentUserID()
-            await library.applyPlaylistOrder(ordered)
+            await library.applyPlaylistOrder(reordered)
         }
     }
 
