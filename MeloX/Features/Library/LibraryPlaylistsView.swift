@@ -36,36 +36,8 @@ struct LibraryPlaylistsView: View {
                 }
             }
 
-            Section(
-                isSearching
-                    ? L10n.string("ui.common.search_results")
-                    : L10n.string("ui.common.playlists")
-            ) {
-                ForEach(displayedPlaylists) { playlist in
-                    NavigationLink(value: MusicRoute.playlist(playlist)) {
-                        LibraryPlaylistRow(playlist: playlist)
-                    }
-                    .musicMatchedTransitionSource(
-                        for: MusicRoute.playlist(playlist)
-                    )
-                    .swipeActions(edge: .trailing) {
-                        if pendingPlaylistOrder == nil, library.canDelete(playlist) {
-                            Button(role: .destructive) { pendingDeletion = playlist } label: {
-                                Label("ui.playlists.delete.action", systemImage: "trash")
-                            }
-                        } else if pendingPlaylistOrder == nil, library.canUnsubscribe(playlist) {
-                            Button(role: .destructive) {
-                                library.toggle(playlist: playlist)
-                            } label: {
-                                Label(
-                                    L10n.string("ui.common.unfavorite"),
-                                    systemImage: "heart.slash"
-                                )
-                            }
-                        }
-                    }
-                }
-                .onMove(canReorderPlaylists ? movePlaylists : nil)
+            Section(playlistSectionTitle) {
+                playlistRows
             }
         }
         .listStyle(.plain)
@@ -130,6 +102,54 @@ struct LibraryPlaylistsView: View {
                 }
             }
             .allowsHitTesting(false)
+        }
+    }
+
+    private var playlistSectionTitle: String {
+        L10n.string(isSearching ? "ui.common.search_results" : "ui.common.playlists")
+    }
+
+    private var playlistRows: some View {
+        ForEach(displayedPlaylists) { playlist in
+            playlistRow(for: playlist)
+        }
+        .onMove(perform: playlistMoveAction)
+    }
+
+    private func playlistRow(for playlist: Playlist) -> some View {
+        let route = MusicRoute.playlist(playlist)
+        return NavigationLink(value: route) {
+            LibraryPlaylistRow(playlist: playlist)
+        }
+        .musicMatchedTransitionSource(for: route)
+        .swipeActions(edge: .trailing) {
+            playlistSwipeActions(for: playlist)
+        }
+    }
+
+    @ViewBuilder
+    private func playlistSwipeActions(for playlist: Playlist) -> some View {
+        if pendingPlaylistOrder == nil {
+            if library.canDelete(playlist) {
+                Button(role: .destructive) {
+                    pendingDeletion = playlist
+                } label: {
+                    Label("ui.playlists.delete.action", systemImage: "trash")
+                }
+            } else if library.canUnsubscribe(playlist) {
+                Button(role: .destructive) {
+                    library.toggle(playlist: playlist)
+                } label: {
+                    Label(L10n.string("ui.common.unfavorite"), systemImage: "heart.slash")
+                }
+            }
+        }
+    }
+
+    private var playlistMoveAction: ((IndexSet, Int) -> Void)? {
+        guard canReorderPlaylists else { return nil }
+        return { indices, destination in
+            movePlaylists(from: indices, to: destination)
         }
     }
 
