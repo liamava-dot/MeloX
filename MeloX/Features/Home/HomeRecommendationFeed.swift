@@ -106,6 +106,16 @@ enum HomeRecommendationSlot: Int, Codable, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
+    // Keep the retired slot values decodable for existing homepage snapshots.
+    var isVisibleOnHome: Bool {
+        switch self {
+        case .personalPlaylists, .regionalHits:
+            false
+        default:
+            true
+        }
+    }
+
     var fallbackTitle: String {
         switch self {
         case .recommendedPlaylists:
@@ -148,17 +158,18 @@ struct HomeRecommendationFeed {
         ] = [:]
 
         for block in blocks {
-            guard HomeRecommendationContent(block: block) != nil,
-                  let slot = Self.slot(for: block),
-                  blocksBySlot[slot] == nil else {
+            guard let slot = Self.slot(for: block),
+                  slot.isVisibleOnHome,
+                  blocksBySlot[slot] == nil,
+                  HomeRecommendationContent(block: block) != nil else {
                 continue
             }
             blocksBySlot[slot] = block
         }
 
         let availableSlots = HomeRecommendationSlot.allCases.filter {
-            includesPodcasts
-                || $0 != .listenedPodcastRecommendations
+            $0.isVisibleOnHome
+                && (includesPodcasts || $0 != .listenedPodcastRecommendations)
         }
         sections = availableSlots.compactMap {
             slot in

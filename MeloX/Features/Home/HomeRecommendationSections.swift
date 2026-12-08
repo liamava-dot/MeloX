@@ -34,12 +34,12 @@ struct HomeRecommendationSectionView: View {
     private func songSection(
         _ songs: [Song]
     ) -> some View {
-        HomeMediaStrip(
-            title: section.title,
-            playAll: {
-                Task { await player.playAll(songs) }
-            }
-        ) {
+        let showsPlayAll = section.slot != .tailoredRecommendation
+            && section.slot != .recentlyTrending
+        let playAll: (() -> Void)? = showsPlayAll ? {
+            Task { await player.playAll(songs) }
+        } : nil
+        return HomeMediaStrip(title: section.title, playAll: playAll) {
             ForEach(songs) { song in
                 Button {
                     Task { await player.play(song, in: songs) }
