@@ -25,10 +25,6 @@ struct UserListeningRankView: View {
             .padding(.horizontal)
             .padding(.vertical, 10)
 
-            Divider()
-                .padding(.leading, 56)
-                .padding(.trailing, 16)
-
             content
         }
         .navigationTitle("ui.library.my_listening_rank")
