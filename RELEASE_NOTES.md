@@ -4,6 +4,12 @@
 
 ### 简体中文
 
+- 增加了歌曲和专辑的 🅴 标志，方便在搜索、曲目列表和播放页区分露骨内容版本
+- 修复了网易云音乐登录二维码失效的问题
+- 修复了歌曲播放结束或切歌后，听歌时长未正确上报到网易云音乐的问题
+- 修复了自上传且未匹配网易云曲库的网盘歌曲无法显示内嵌歌词的问题
+- 修复了大歌单随机播放容易重复开场的问题。网易云歌曲按云端顺序播放，起点会避开最近听过的歌曲，收藏歌曲页也可直接随机播放
+- 优化了 MelismaKit 歌词的排版和滚动效果，长按歌词可直接分享选中的句子（感谢 @kmgcc）
 - 增加了仅含 iPhone 和 iPad 应用的 IPA，可在 CI 构建和 GitHub Release 中与含 Apple Watch 应用的版本按需选择
 - 增加了网易云音乐扫码和短信验证码登录，可切换到官方网页继续登录
 - 增加了首页、音乐库和底部标签栏的独立显示开关与排序，同一页面可在多处显示，首页的推荐也可隐藏或移动
@@ -23,6 +29,12 @@
 
 ### English
 
+- Added an 🅴 badge to distinguish explicit songs and albums in search results, track lists and the player
+- Fixed invalid QR codes when signing in to NetEase Cloud Music
+- Fixed listening time reporting to NetEase Cloud Music when a track finishes or is skipped
+- Fixed missing embedded lyrics for Cloud Drive uploads without a matching NetEase catalog track
+- Fixed repetitive openings when shuffling large playlists. NetEase tracks follow the cloud order, starting past recently played songs. Shuffle is also available in Liked Songs
+- Improved MelismaKit lyrics layout and scrolling. Touch and hold a line to share it (thanks to @kmgcc)
 - Added an iPhone and iPad only IPA to CI builds and GitHub Releases alongside the IPA that includes the Apple Watch app
 - Added QR code and SMS sign-in for NetEase Cloud Music, with the official website available as an alternative
 - Added independent visibility and ordering for pages in Home, Library, and the tab bar. Pages can appear in multiple locations, and For You can be moved or hidden on Home
@@ -44,36 +56,28 @@
 
 ### 简体中文
 
-- 增加了网易云音乐扫码和短信验证码登录，可切换到官方网页继续登录
-- 增加了独立的音乐插件源设置，支持 QQ 音乐扫码登录和插件提供的网页登录，搜索与播放可沿用已登录的账号
-- 增加了专辑曲目封面，歌单和排行榜也统一在序号左侧显示封面，可在通用设置中关闭
-- 增加了歌手全部歌曲和专辑的浏览与搜索。歌曲列表和迷你播放器中的歌手与专辑署名可点击跳转，文字沿用原有配色（感谢 @hellomyonly55）
-- 增加了悬浮歌词的上一首和下一首按钮，歌名跟随歌词对齐，前奏显示三点提示，背景透明度可调至零
-- 增加了对第三方开源歌词库 MelismaKit 的支持，可在歌词外观设置中启用。支持逐字高亮、暂停时查看歌词，以及点按跳转时的逐行跟随动画
-- 修复了切换播放队列时旧播放器释放后，音频输出回调仍可能运行并导致闪退的问题
-- 修复了收藏歌曲页的听歌识曲按钮背景被拉长、与搜索框连在一起的问题
-- 修复了悬浮歌词窗口过矮时，窗口边缘、控制按钮和歌词被裁切的问题
-- 修复了浅色背景下翻译歌词仍显示白色、难以阅读的问题
-- 修复了点击音乐插件源的信息按钮后，详情页可能立即关闭的问题
-- 修复了 QQ 音乐插件搜索提示 UNAVAILABLE 的问题。主搜索不可用时，会显示 QQ 音乐搜索建议中的匹配歌曲
-- 修复了逐字强调时歌词字体容易抖动，以及点击歌词跳转时有时缺少相邻歌词依次跟随动画的问题
-- 优化了歌词滚动与换行动效的流畅度，减少进度同步和逐帧渲染带来的卡顿
-- 优化了 Apple Music、流光和模糊封面背景的 GPU 与 CPU 占用，全程在显存中完成渲染并支持为流光背景设置渲染画质
+- 增加了 AirPods 系统空间音频支持，可在 macOS 中选择固定或头部跟踪模式（感谢 @zeyugao）
+- 增加了本地音乐库，可按歌手、专辑或歌曲浏览封面墙和列表，扫描 FLAC 等音乐文件，管理收藏、评分、普通歌单和智能歌单，并读取内嵌歌词与同名歌词文件（感谢 @Ultraw）
+- 增加了歌曲和专辑的 🅴 标志，方便在搜索、曲目列表和播放页区分露骨内容版本
+- 修复了切换栏目时标题栏的侧边栏按钮短暂闪烁的问题（感谢 @zeyugao）
+- 修复了网易云音乐登录二维码失效的问题
+- 修复了歌曲播放结束或切歌后，听歌时长未正确上报到网易云音乐的问题
+- 修复了自上传且未匹配网易云曲库的网盘歌曲无法显示内嵌歌词的问题
+- 修复了大歌单随机播放容易重复开场的问题。网易云歌曲按云端顺序播放，起点会避开最近听过的歌曲，收藏歌曲页也可直接随机播放
+- 更新了 MelismaKit 歌词渲染库，与 iOS 共用同一版本（感谢 @kmgcc）
+- 默认开启 MelismaKit 歌词渲染，保留已保存的开关设置
+- 优化了隐藏或最小化主窗口后的内存占用，释放曲库列表和封面缓存，后台继续播放并保存播放统计（感谢 @Ultraw）
 
 ### English
 
-- Added QR code and SMS sign-in for NetEase Cloud Music, with the official website available as an alternative
-- Added dedicated Music Sources settings with QR and web sign-in. Search and playback use the account signed in to each source, including QQ Music
-- Added artwork to album tracks and placed it before the track number in playlists and charts. Artwork can be hidden in General settings
-- Added browsing and search across an artist’s songs and albums. Artist and album credits in track lists and the mini player keep their original colors and open the corresponding detail page (thanks to @hellomyonly55)
-- Added previous and next controls to floating lyrics, aligned the title with the lyrics, showed dots during intros, and allowed a fully transparent background
-- Added the third-party open-source MelismaKit lyrics renderer as an option in Lyrics Appearance with word-by-word highlighting, lyrics visible while paused, and cascading line motion when selecting a lyric
-- Fixed a possible crash when switching tracks while the old audio output was shutting down
-- Fixed the Song Recognition button’s background stretching into the search field on the Liked Songs page
-- Fixed the floating lyrics panel clipping its edges, controls, and lyrics when the window was too short
-- Fixed translated lyrics appearing white against light backgrounds
-- Fixed music source details sometimes closing immediately after tapping the Info button
-- Fixed QQ Music searches failing with UNAVAILABLE. When the main search is unavailable, matching tracks are retrieved from QQ Music search suggestions
-- Fixed text jitter during word-by-word emphasis and cases where clicking a lyric to seek skipped the cascading follow animation
-- Improved lyrics scrolling and animation smoothness with steadier playback timing and lighter per-frame rendering
-- Improved GPU and CPU efficiency for Apple Music, Flowing Light, and Blurred Artwork backgrounds with fully GPU-resident rendering and render quality support for Flowing Light
+- Added support for Spatial Audio on AirPods, with Fixed and Head Tracked modes available in macOS (thanks to @zeyugao)
+- Added a local library with artist, album and song grids and lists, FLAC scanning, favorites, ratings, regular and smart playlists, and support for embedded and sidecar lyrics (thanks to @Ultraw)
+- Added an 🅴 badge to distinguish explicit songs and albums in search results, track lists and the player
+- Fixed the sidebar button briefly flashing in the title bar when switching sections (thanks to @zeyugao)
+- Fixed invalid QR codes when signing in to NetEase Cloud Music
+- Fixed listening time reporting to NetEase Cloud Music when a track finishes or is skipped
+- Fixed missing embedded lyrics for Cloud Drive uploads without a matching NetEase catalog track
+- Fixed repetitive openings when shuffling large playlists. NetEase tracks follow the cloud order, starting past recently played songs. Shuffle is also available in Liked Songs
+- Updated the MelismaKit lyrics renderer to the version shared with iOS (thanks to @kmgcc)
+- MelismaKit is now enabled by default. Your saved preference is preserved
+- Reduced memory use when the main window is hidden or minimized by releasing library views and artwork caches while playback and listening statistics continue (thanks to @Ultraw)

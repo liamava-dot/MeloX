@@ -185,12 +185,12 @@ struct NowPlayingSongTitle: View {
             Button {
                 openMusicRoute(.album(album))
             } label: {
-                Text(song.name)
+                song.markedTitle
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
         } else {
-            Text(song.name)
+            song.markedTitle
         }
     }
 }

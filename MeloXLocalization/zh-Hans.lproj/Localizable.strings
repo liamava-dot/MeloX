@@ -167,6 +167,7 @@
 "ui.service.netease" = "网易云音乐";
 "ui.metadata.netease_host" = "网易云主播";
 "ui.metadata.netease_user" = "网易云用户";
+"ui.metadata.explicit" = "含露骨内容";
 "ui.metadata.unknown_album" = "未知专辑";
 "ui.metadata.unknown_artist" = "未知艺术家";
 "ui.metadata.unknown_playlist" = "未知歌单";
@@ -432,9 +433,12 @@
 "ui.settings.equalizer.band.accessibility" = "%@ 频段";
 "ui.settings.equalizer.band.hint" = "上下调整频段增益";
 
+"ui.settings.floating_lyrics.player_button" = "在播放页显示悬浮窗按钮";
+"ui.settings.floating_lyrics.airplay_slot" = "将投送按钮从音量右侧移到悬浮窗按钮的位置";
 "ui.settings.floating_lyrics.pip" = "系统画中画";
 "ui.settings.floating_lyrics.show_translation" = "显示翻译";
 "ui.settings.floating_lyrics.show_next" = "显示下一句";
+"ui.settings.floating_lyrics.opacity" = "背景不透明度";
 "ui.settings.floating_lyrics.text_size" = "歌词大小";
 "ui.settings.floating_lyrics.text_size.accessibility" = "悬浮歌词大小";
 "ui.settings.floating_lyrics.display.footer" = "翻译仍会遵循播放器中的“显示歌词翻译”总开关。";

@@ -148,7 +148,7 @@ struct ArtistDetailView: View {
                 .disabled(songs.isEmpty)
 
                 Button {
-                    Task { await player.playAll(songs.shuffled(), sourceID: artist.id) }
+                    Task { await player.playAll(songs, sourceID: artist.id, shuffled: true) }
                 } label: {
                     Label("ui.player.shuffle", systemImage: "shuffle")
                 }

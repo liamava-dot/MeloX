@@ -395,6 +395,7 @@ private struct SystemVolumeSlider: UIViewRepresentable {
 }
 
 struct NowPlayingPageSelector: View {
+    @Environment(AppSettings.self) private var settings
     @Environment(\.accessibilityReduceMotion)
     private var accessibilityReduceMotion
     @Environment(PlayerStore.self) private var player

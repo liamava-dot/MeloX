@@ -138,6 +138,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     let publishTime: Double?
     let size: Int?
     let type: String?
+    var mark: Int?
     let albumDescription: String?
 
     var artworkURL: URL? {
@@ -159,7 +160,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, picUrl, blurPicUrl, artists, artist
         case pic, picStr = "pic_str", picId, picIdStr = "picId_str"
-        case publishTime, size, type, description
+        case publishTime, size, type, description, mark
     }
 
     init(
@@ -202,6 +203,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         publishTime = try container.decodeIfPresent(Double.self, forKey: .publishTime)
         size = try container.decodeIfPresent(Int.self, forKey: .size)
         type = try container.decodeIfPresent(String.self, forKey: .type)
+        mark = try container.decodeIfPresent(Int.self, forKey: .mark)
         albumDescription = try container.decodeIfPresent(String.self, forKey: .description)
     }
 
@@ -215,6 +217,7 @@ nonisolated struct Album: Codable, Hashable, Identifiable {
         try container.encodeIfPresent(publishTime, forKey: .publishTime)
         try container.encodeIfPresent(size, forKey: .size)
         try container.encodeIfPresent(type, forKey: .type)
+        try container.encodeIfPresent(mark, forKey: .mark)
         try container.encodeIfPresent(albumDescription, forKey: .description)
     }
 
@@ -248,6 +251,8 @@ nonisolated struct Song: Codable, Hashable, Identifiable {
     let durationMS: Int
     let trackNumber: Int?
     let disc: String?
+    var isCloudUpload = false
+    var mark: Int?
     let fee: Int?
     let aliases: [String]
     let popularity: Int?
@@ -275,11 +280,12 @@ nonisolated struct Song: Codable, Hashable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, ar, artists, al, album, dt, duration, no, cd, fee
+        case id, name, ar, artists, al, album, dt, duration, no, cd, fee, mark
         case aliases = "alia"
         case popularity = "pop"
         case publishTime, copyright
         case musicVideoID = "mv"
+        case pc, cloudUpload = "_meloxCloudUpload"
         case legacyPluginTrack = "_meloxMusicSource"
         case podcastMetadata = "_meloxPodcastMetadata"
     }
@@ -334,6 +340,9 @@ nonisolated struct Song: Codable, Hashable, Identifiable {
             ?? 0
         trackNumber = try container.decodeIfPresent(Int.self, forKey: .no)
         disc = try container.decodeIfPresent(String.self, forKey: .cd)
+        isCloudUpload = try container.decodeIfPresent(Bool.self, forKey: .cloudUpload)
+            ?? (disc == nil && container.contains(.pc) && !container.decodeNil(forKey: .pc))
+        mark = try container.decodeIfPresent(Int.self, forKey: .mark)
         fee = try container.decodeIfPresent(Int.self, forKey: .fee)
         aliases = try container.decodeIfPresent([String].self, forKey: .aliases) ?? []
         popularity = try container.decodeIfPresent(Int.self, forKey: .popularity)
@@ -359,6 +368,8 @@ nonisolated struct Song: Codable, Hashable, Identifiable {
         try container.encode(durationMS, forKey: .dt)
         try container.encodeIfPresent(trackNumber, forKey: .no)
         try container.encodeIfPresent(disc, forKey: .cd)
+        if isCloudUpload { try container.encode(true, forKey: .cloudUpload) }
+        try container.encodeIfPresent(mark, forKey: .mark)
         try container.encodeIfPresent(fee, forKey: .fee)
         try container.encode(aliases, forKey: .aliases)
         try container.encodeIfPresent(popularity, forKey: .popularity)
